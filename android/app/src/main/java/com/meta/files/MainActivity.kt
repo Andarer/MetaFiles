@@ -376,7 +376,7 @@ private fun MetaFilesNativeApp(
                 BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
                     if (maxWidth >= 700.dp && shell == "Dual Pane") {
                         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PaneSurface(left, "ЛЕВАЯ", Modifier.weight(1f), active == 0, { active = 0 }, initialPath, shell, searchQuery)
+                            PaneSurface(left, "ЛЕВАЯ", Modifier.weight(1f), active == 0, { active = 0 }, initialPath, shell, searchQuery, favorites.toSet(), ::toggleFavorite, ::markRecent)
                             PaneSurface(right, "ПРАВАЯ", Modifier.weight(1f), active == 1, { active = 1 }, initialPath, shell, searchQuery)
                         }
                     } else {
@@ -574,7 +574,10 @@ private fun PaneSurface(
     onActivate: () -> Unit,
     initialPath: String,
     shell: String,
-    searchQuery: String
+    searchQuery: String,
+    favorites: Set<String>,
+    onToggleFavorite: (String) -> Unit,
+    onRecent: (String) -> Unit
 ) {
     val context = LocalContext.current
     val visibleItems = pane.items.filter { it.name.contains(searchQuery, ignoreCase = true) }
