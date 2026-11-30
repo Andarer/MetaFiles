@@ -1,0 +1,251 @@
+package com.meta.files
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.DocumentsContract
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONArray
+import org.json.JSONObject
+
+class MainActivity : Activity() {
+    private lateinit var webView: WebView
+    private val pickFolderRequest = 4101
+    private var selectedTreeUri: Uri? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        selectedTreeUri = getPreferences(MODE_PRIVATE).getString(PREF_TREE_URI, null)?.let(Uri::parse)
+
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        webView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): android.webkit.WebResourceResponse? {
+                    return assetLoader.shouldInterceptRequest(request.url)
+                }
+
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    return request.url.host != ASSET_HOST
+                }
+            }
+            webChromeClient = WebChromeClient()
+            addJavascriptInterface(NativeBridge(), "MetaFilesNative")
+        }
+        setContentView(webView)
+        webView.loadUrl(ASSET_URL)
+    }
+
+    inner class NativeBridge {
+        @JavascriptInterface
+        fun getLastFolder(): String {
+            val tree = selectedTreeUri
+                ?: return JSONObject().put("ok", true).put("uri", "").put("name", "").toString()
+            return try {
+                val rootId = DocumentsContract.getTreeDocumentId(tree)
+                val rootDoc = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
+                JSONObject()
+                    .put("ok", true)
+                    .put("uri", rootDoc.toString())
+                    .put("name", queryDisplayName(rootDoc) ?: rootId.substringAfterLast(':').ifBlank { "Хранилище" })
+                    .toString()
+            } catch (e: Exception) {
+                errorJson("RESTORE_FAILED", e)
+            }
+        }
+
+        @JavascriptInterface
+        fun pickFolder() {
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+                }
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, pickFolderRequest)
+            }
+        }
+
+        @JavascriptInterface
+        fun listDirectory(documentUri: String): String {
+            return try {
+                val tree = selectedTreeUri ?: throw IllegalStateException("Сначала подключите папку")
+                val doc = Uri.parse(documentUri)
+                val documentId = DocumentsContract.getDocumentId(doc)
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
+                val projection = arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                )
+                val items = JSONArray()
+                contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getString(idCol)
+                        val name = cursor.getString(nameCol) ?: "Без названия"
+                        val mime = cursor.getString(mimeCol) ?: ""
+                        val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                        val itemUri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                        val item = JSONObject()
+                            .put("name", name)
+                            .put("dir", isDir)
+                            .put("uri", itemUri.toString())
+                            .put("mime", mime)
+                        if (sizeCol >= 0 && !cursor.isNull(sizeCol)) item.put("sizeBytes", cursor.getLong(sizeCol))
+                        if (modifiedCol >= 0 && !cursor.isNull(modifiedCol)) item.put("modified", cursor.getLong(modifiedCol))
+                        items.put(item)
+                    }
+                } ?: throw IllegalStateException("Хранилище не вернуло список файлов")
+                JSONObject().put("ok", true).put("items", items).toString()
+            } catch (e: Exception) {
+                errorJson("LIST_FAILED", e)
+            }
+        }
+
+        @JavascriptInterface
+        fun createDirectory(parentUri: String, name: String): String {
+            return try {
+                requireValidName(name)
+                val uri = DocumentsContract.createDocument(
+                    contentResolver, Uri.parse(parentUri),
+                    DocumentsContract.Document.MIME_TYPE_DIR, name
+                ) ?: throw IllegalStateException("Провайдер не создал папку")
+                JSONObject().put("ok", true).put("uri", uri.toString()).toString()
+            } catch (e: Exception) { errorJson("CREATE_FAILED", e) }
+        }
+
+        @JavascriptInterface
+        fun rename(documentUri: String, newName: String): String {
+            return try {
+                requireValidName(newName)
+                val uri = DocumentsContract.renameDocument(contentResolver, Uri.parse(documentUri), newName)
+                    ?: throw IllegalStateException("Провайдер не поддерживает переименование")
+                JSONObject().put("ok", true).put("uri", uri.toString()).toString()
+            } catch (e: Exception) { errorJson("RENAME_FAILED", e) }
+        }
+
+        @JavascriptInterface
+        fun deleteDocument(documentUri: String): String {
+            return try {
+                val deleted = DocumentsContract.deleteDocument(contentResolver, Uri.parse(documentUri))
+                if (!deleted) throw IllegalStateException("Провайдер не удалил документ")
+                JSONObject().put("ok", true).toString()
+            } catch (e: Exception) { errorJson("DELETE_FAILED", e) }
+        }
+
+        @JavascriptInterface
+        fun openDocument(documentUri: String, mimeType: String): String {
+            return try {
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(Uri.parse(documentUri), mimeType.ifBlank { "*/*" })
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runOnUiThread {
+                    try { startActivity(intent) }
+                    catch (_: ActivityNotFoundException) {
+                        webView.evaluateJavascript("window.nativeToast('Не найдено приложение для открытия файла')", null)
+                    }
+                }
+                JSONObject().put("ok", true).toString()
+            } catch (e: Exception) { errorJson("OPEN_FAILED", e) }
+        }
+        @JavascriptInterface
+        fun shareDocument(documentUri: String, mimeType: String): String {
+            return try {
+                val uri = Uri.parse(documentUri)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType.ifBlank { "*/*" }
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runOnUiThread {
+                    startActivity(Intent.createChooser(intent, "Поделиться файлом"))
+                }
+                JSONObject().put("ok", true).toString()
+            } catch (e: Exception) { errorJson("SHARE_FAILED", e) }
+        }
+
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == pickFolderRequest && resultCode == RESULT_OK) {
+            val tree = data?.data ?: return
+            val flags = data.flags and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            try {
+                contentResolver.takePersistableUriPermission(tree, flags)
+                selectedTreeUri = tree
+                getPreferences(MODE_PRIVATE).edit().putString(PREF_TREE_URI, tree.toString()).apply()
+                val rootId = DocumentsContract.getTreeDocumentId(tree)
+                val rootDoc = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
+                val name = queryDisplayName(rootDoc) ?: rootId.substringAfterLast(':').ifBlank { "Хранилище" }
+                val js = "window.onFolderSelected(${JSONObject.quote(rootDoc.toString())}, ${JSONObject.quote(name)});"
+                webView.post { webView.evaluateJavascript(js, null) }
+            } catch (e: Exception) {
+                val js = "window.onNativeError(${JSONObject.quote("Не удалось сохранить доступ: " + (e.message ?: "ошибка"))});"
+                webView.post { webView.evaluateJavascript(js, null) }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        webView.evaluateJavascript(
+            "window.handleAndroidBack && window.handleAndroidBack()",
+            null
+        )
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        return contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }
+
+    private fun requireValidName(name: String) {
+        require(name.isNotBlank()) { "Имя не должно быть пустым" }
+        require(name != "." && name != ".." && !name.contains('/') && !name.contains('\\')) {
+            "Недопустимое имя"
+        }
+    }
+
+    private fun errorJson(code: String, e: Exception): String =
+        JSONObject().put("ok", false).put("errorCode", code)
+            .put("message", e.message ?: "Неизвестная ошибка").toString()
+
+    companion object {
+        private const val PREF_TREE_URI = "tree_uri"
+        private const val ASSET_HOST = "appassets.androidplatform.net"
+        private const val ASSET_URL = "https://appassets.androidplatform.net/assets/index.html"
+    }
+}
