@@ -278,7 +278,7 @@ private fun MetaFilesNativeApp(
                             val destination = File(other.path)
                             scope.launch {
                                 sources.forEach { source -> runTransfer(source, destination, false,
-                                    onDone = { message = "Скопировано: ${it.name}"; refresh++ }, onError = { message = it }) }
+                                    onDone = { message = "Скопировано: ${it.name}"; operationHistory.add("Копирование: ${it.name}"); refresh++ }, onError = { message = it }) }
                                 pane.selected.clear()
                             }
                         }
@@ -287,7 +287,7 @@ private fun MetaFilesNativeApp(
                             val destination = File(other.path)
                             scope.launch {
                                 sources.forEach { source -> runTransfer(source, destination, true,
-                                    onDone = { message = "Перемещено: ${it.name}"; refresh++ }, onError = { message = it }) }
+                                    onDone = { message = "Перемещено: ${it.name}"; operationHistory.add("Перемещение: ${it.name}"); refresh++ }, onError = { message = it }) }
                                 pane.selected.clear()
                             }
                         }
@@ -414,7 +414,7 @@ private fun MetaFilesNativeApp(
                                     }
                                 }
                             }
-                            result.onSuccess { message = if (creating) "Папка создана" else "Переименовано"; pane.selected.clear(); refresh++ }
+                            result.onSuccess { message = if (creating) "Папка создана" else "Переименовано"; operationHistory.add(if (creating) "Создание папки: $name" else "Переименование: $name"); pane.selected.clear(); refresh++ }
                                 .onFailure { message = it.message ?: "Операция не выполнена" }
                             pending = null
                         }
@@ -442,7 +442,7 @@ private fun MetaFilesNativeApp(
                                     }
                                 }
                             }
-                            result.onSuccess { message = "Удалено объектов: $count"; pane.selected.clear(); refresh++ }
+                            result.onSuccess { message = "Удалено объектов: $count"; operationHistory.add("Удаление объектов: $count"); pane.selected.clear(); refresh++ }
                                 .onFailure { message = it.message ?: "Удаление не выполнено" }
                         }
                     }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
@@ -572,7 +572,7 @@ private fun PaneSurface(
 ) {
     val context = LocalContext.current
     val visibleItems = pane.items.filter { it.name.contains(searchQuery, ignoreCase = true) }
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp)).padding(7.dp)) {
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), RoundedCornerShape(18.dp)).padding(7.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.width(8.dp))
