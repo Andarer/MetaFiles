@@ -62,6 +62,17 @@ body[data-layout="tiles"] .grid-view{grid-template-columns:repeat(auto-fill,minm
 body[data-shell="material"] .storage-banner{border-radius:10px;box-shadow:none}
 body[data-shell="material"] .quick-card,body[data-shell="material"] .file-panel{border-radius:10px;box-shadow:none}
 @media(max-width:680px){.file-panel .visual-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:9px}.file-panel .visual-cards .file-row{min-height:142px;padding:11px}.file-panel .visual-cards .file-type-icon{width:40px;height:40px}}
+
+/* Dual Pane v0.7 preview */
+.dual-workspace{margin:0 0 24px;padding:18px;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+.dual-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:16px}.dual-head h2{font-size:22px;margin:4px 0}.dual-head p,.dp-note{color:var(--muted);font-size:11px;margin:4px 0 0}
+.dual-columns{display:grid;grid-template-columns:minmax(0,1fr) 150px minmax(0,1fr);gap:12px;align-items:stretch}
+.dual-panel{min-width:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
+.dual-panel>header{display:flex;justify-content:space-between;padding:12px;background:var(--surface-2);border-bottom:1px solid var(--line);font-size:12px}
+.dp-path{padding:9px 11px;font-size:10px;color:var(--muted);border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.dp-list{max-height:360px;overflow:auto}.dp-entry{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--line);font-size:11px;min-width:0}.dp-entry.selected{background:var(--green-soft)}.dp-entry-name{flex:1;min-width:0;overflow-wrap:anywhere}.dp-entry small{display:block;color:var(--muted);font-size:9px;margin-top:2px}.dp-entry button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 7px;color:var(--ink);font-size:10px}
+.dual-transfer{display:flex;flex-direction:column;justify-content:center;gap:8px}.dual-transfer .btn{white-space:normal;padding:9px 6px;font-size:10px}.dp-separator{height:1px;background:var(--line);margin:5px 0}
+@media(max-width:760px){.dual-columns{grid-template-columns:minmax(0,1fr)}.dual-transfer{display:grid;grid-template-columns:1fr 1fr}.dp-separator{display:none}.dp-list{max-height:240px}.dual-head h2{font-size:19px}}
 </style>
 <script src="icons.js"></script>
 </head>
@@ -81,7 +92,17 @@ body[data-shell="material"] .quick-card,body[data-shell="material"] .file-panel{
 </aside>
 <main>
  <div class="topbar"><button class="mobile-menu-btn" id="openDrawer">☰</button><div class="top-context">MetaFiles <span style="color:#bdc6bf">/</span> <b id="topContext">Мои файлы</b></div><div class="top-actions"><label class="search-wrap"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Поиск в текущей папке" autocomplete="off"></label><button class="avatar" id="appearanceBtn" title="Внешний вид" aria-label="Настроить внешний вид">M</button></div></div>
- <div class="main-scroll" id="mainScroll"><div class="page-head"><div><div class="eyebrow">ФАЙЛОВОЕ ПРОСТРАНСТВО</div><h1 class="page-title" id="pageTitle">Мои файлы</h1><div class="page-subtitle" id="pageSubtitle">Ваши документы, медиа и папки — в одном месте.</div></div><div class="head-actions"><button class="btn" id="refresh"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 9a7 7 0 0 1 12-2l2 5M4 12l2 5a7 7 0 0 0 12-2"/></svg>Обновить</button><button class="btn primary" id="connect"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Подключить папку</button></div></div>
+ <div class="main-scroll" id="mainScroll"><div class="page-head"><div><div class="eyebrow">ФАЙЛОВОЕ ПРОСТРАНСТВО</div><h1 class="page-title" id="pageTitle">Мои файлы</h1><div class="page-subtitle" id="pageSubtitle">Ваши документы, медиа и папки — в одном месте.</div></div><div class="head-actions"><button class="btn" id="refresh"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 9a7 7 0 0 1 12-2l2 5M4 12l2 5a7 7 0 0 0 12-2"/></svg>Обновить</button><button class="btn primary" id="connect"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Подключить папку</button><button class="btn" id="dualPaneOpen" type="button">⇄ Две панели</button></div></div>
+
+ <section id="dualPaneWorkspace" class="dual-workspace" hidden>
+  <div class="dual-head"><div><div class="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО</div><h2>Две панели</h2><p>Выбери файл или папку слева, затем скопируй или перемести вправо — и наоборот.</p></div><button class="btn" id="dualPaneClose">Закрыть</button></div>
+  <div class="dual-columns">
+   <section class="dual-panel" data-side="left"><header><b>Источник A</b><span id="dpLeftCount">—</span></header><div class="dp-path" id="dpLeftPath"></div><div class="dp-list" id="dpLeftList"></div></section>
+   <div class="dual-transfer"><button class="btn primary" id="dpCopyRight" title="Скопировать вправо">→ Копировать</button><button class="btn" id="dpMoveRight" title="Переместить вправо">→ Переместить</button><div class="dp-separator"></div><button class="btn primary" id="dpCopyLeft" title="Скопировать влево">← Копировать</button><button class="btn" id="dpMoveLeft" title="Переместить влево">← Переместить</button></div>
+   <section class="dual-panel" data-side="right"><header><b>Источник B</b><span id="dpRightCount">—</span></header><div class="dp-path" id="dpRightPath"></div><div class="dp-list" id="dpRightList"></div></section>
+  </div>
+  <p class="dp-note">Первый этап: операции между папками общего хранилища устройства. SAF-каталоги, очередь фоновых задач и отмена операций будут подключены отдельным следующим шагом.</p>
+ </section>
  <section class="storage-banner"><div class="storage-info"><div class="storage-icon"><svg viewBox="0 0 24 24"><path d="M3 7.5h7l2 2h9v9H3z"/><path d="M3 7.5V5h7l2 2"/></svg></div><div><div class="storage-label">ТЕКУЩЕЕ ХРАНИЛИЩЕ</div><div class="storage-name" id="storageName">Не подключено</div><div class="storage-hint" id="storageHint">Выберите папку для начала работы</div></div></div><button class="btn" id="changeStorage"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Выбрать папку</button></section>
  <section id="devicesScreen" style="display:none"><div class="page-head"><div><div class="eyebrow">УСТРОЙСТВО</div><h1 class="page-title">Память смартфона</h1><div class="page-subtitle">Накопители и доступное пространство.</div></div><button class="btn" id="refreshDevices">Обновить</button></div><div id="accessBanner" class="access-banner" style="display:none"><div><b>Нужен доступ ко всем файлам</b><p>Разрешите доступ в настройках Android, чтобы просматривать общую память.</p></div><button class="btn primary" id="grantAccess">Разрешить</button></div><div class="device-grid" id="deviceGrid"></div></section>
  <section class="quick-grid" id="quickGrid">
@@ -185,6 +206,55 @@ function openSystemPath(path){
  document.querySelectorAll("[data-system-delete]").forEach(b=>b.onclick=async e=>{e.stopPropagation();let ok=await ask({title:"Удалить элемент?",message:"Удаление папки удалит и её содержимое. Это действие нельзя отменить.",confirm:"Удалить",danger:true});if(ok===null)return;let deleted=call("deleteStorageEntry",b.dataset.systemDelete);if(!deleted.ok)notify(deleted.message||"Не удалось удалить");else{notify("Удалено");openSystemPath(systemCurrent)}});
 
 }
+
+let dualPaneState={left:"",right:"",selected:{left:null,right:null}};
+function dualPaneOpen(){
+ const info=call("getStorageInfo");
+ if(!info.ok||!info.hasAccess){notify("Для двухпанельной работы разреши доступ к общему хранилищу.");if(native&&native.requestAllFilesAccess)native.requestAllFilesAccess();return}
+ const volumes=info.volumes||[];
+ if(!volumes.length){notify("Android не обнаружил доступные накопители.");return}
+ dualPaneState.left=volumes[0].path;
+ dualPaneState.right=volumes.length>1?volumes[1].path:volumes[0].path;
+ dualPaneState.selected={left:null,right:null};
+ $("dualPaneWorkspace").hidden=false;
+ $("storageBanner")?.setAttribute("hidden","");
+ $("quickGrid").style.display="none";$("fileList").style.display="none";$("breadcrumbs").style.display="none";$("devicesScreen").style.display="none";
+ $("dualPaneOpen").textContent="⇄ Две панели · открыто";
+ renderDualSide("left");renderDualSide("right");
+}
+function renderDualSide(side){
+ const path=dualPaneState[side],r=call("listStoragePath",path),prefix=side==="left"?"dpLeft":"dpRight";
+ if(!r.ok){$(prefix+"Path").textContent=path;$(prefix+"List").innerHTML='<div class="dp-entry">Не удалось открыть папку: '+esc(r.message||"нет доступа")+'</div>';return}
+ dualPaneState[side]=r.path||path;
+ $(prefix+"Path").innerHTML='<button class="btn small" data-dp-up="'+side+'">↑ Вверх</button> '+esc(r.path||path);
+ $(prefix+"Count").textContent=(r.items||[]).length+" элементов";
+ const rows=(r.items||[]).map(x=>{
+  const selected=dualPaneState.selected[side]===x.path;
+  return '<div class="dp-entry '+(selected?"selected":"")+'"><button data-dp-enter="'+side+'" data-path="'+esc(x.path)+'" data-dir="'+x.dir+'">'+(x.dir?"Открыть":"Файл")+'</button><div class="dp-entry-name">'+esc(x.name)+'<small>'+(x.dir?"Папка":bytes(x.size))+'</small></div><button data-dp-select="'+side+'" data-path="'+esc(x.path)+'" data-name="'+esc(x.name)+'">Выбрать</button></div>';
+ }).join("");
+ $(prefix+"List").innerHTML=rows||'<div class="dp-entry">Папка пуста</div>';
+ $(prefix+"Path").querySelector("[data-dp-up]").onclick=()=>{const p=dualPaneState[side];const root=(call("getStorageInfo").volumes||[]).some(v=>v.path===p);if(root)return;const parent=p.substring(0,p.lastIndexOf("/"))||p;dualPaneState[side]=parent;dualPaneState.selected[side]=null;renderDualSide(side)};
+ $(prefix+"List").querySelectorAll("[data-dp-enter]").forEach(b=>b.onclick=()=>{if(b.dataset.dir!=="true"){dualPaneState.selected[side]=b.dataset.path;renderDualSide(side);return}dualPaneState[side]=b.dataset.path;dualPaneState.selected[side]=null;renderDualSide(side)});
+ $(prefix+"List").querySelectorAll("[data-dp-select]").forEach(b=>b.onclick=()=>{dualPaneState.selected[side]=b.dataset.path;renderDualSide(side)});
+}
+function dualPaneTransfer(direction,move){
+ const from=direction==="right"?"left":"right",to=direction==="right"?"right":"left",source=dualPaneState.selected[from];
+ if(!source){notify("Сначала выбери файл или папку в исходной панели.");return}
+ const label=move?"переместить":"скопировать";
+ ask({title:(move?"Переместить":"Копировать")+" элемент?",message:"Операция: "+label+" в "+dualPaneState[to]+". Существующие элементы не перезаписываются.",confirm:move?"Переместить":"Копировать"}).then(answer=>{
+  if(answer===null)return;
+  const result=call(move?"moveStorageEntry":"copyStorageEntry",source,dualPaneState[to]);
+  if(!result.ok){notify(result.message||"Операция не выполнена");return}
+  dualPaneState.selected[from]=null;renderDualSide(from);renderDualSide(to);
+  notify(move?"Перемещение завершено":"Копирование завершено");
+ });
+}
+$("dualPaneOpen").onclick=dualPaneOpen;
+$("dualPaneClose").onclick=()=>{$("dualPaneWorkspace").hidden=true;$("storageBanner").removeAttribute("hidden");$("fileList").style.display="";$("breadcrumbs").style.display="";if(page==="files")refresh()};
+$("dpCopyRight").onclick=()=>dualPaneTransfer("right",false);
+$("dpMoveRight").onclick=()=>dualPaneTransfer("right",true);
+$("dpCopyLeft").onclick=()=>dualPaneTransfer("left",false);
+$("dpMoveLeft").onclick=()=>dualPaneTransfer("left",true);
 applyAppearance();restore();
 })();
 </script>
