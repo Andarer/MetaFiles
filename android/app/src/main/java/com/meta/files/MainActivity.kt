@@ -319,6 +319,10 @@ private fun MetaFilesNativeApp(
         ) { padding ->
             if (screen == "Очередь операций") {
                 OperationsScreen(operationHistory, Modifier.fillMaxSize().padding(padding))
+            } else if (screen == "Избранное" || screen == "Недавние") {
+                CollectionScreen(screen, if (screen == "Избранное") favorites.toList() else recent.toList(),
+                    onOpen = { path -> val file = File(path); pane.path = if (file.isDirectory) file.absolutePath else file.parentFile?.absolutePath ?: initialPath; screen = "Файлы" },
+                    onRemove = { path -> if (screen == "Избранное") toggleFavorite(path) else { recent.remove(path); prefs.edit().putString("recent", recent.joinToString("\\n")).apply() } })
             } else {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (screen == "Главная" && pane.path == initialPath) {
