@@ -217,7 +217,7 @@ function dualPaneOpen(){
  dualPaneState.right=volumes.length>1?volumes[1].path:volumes[0].path;
  dualPaneState.selected={left:null,right:null};
  $("dualPaneWorkspace").hidden=false;
- $("storageBanner")?.setAttribute("hidden","");
+ document.querySelector(".storage-banner")?.setAttribute("hidden","");
  $("quickGrid").style.display="none";$("fileList").style.display="none";$("breadcrumbs").style.display="none";$("devicesScreen").style.display="none";
  $("dualPaneOpen").textContent="⇄ Две панели · открыто";
  renderDualSide("left");renderDualSide("right");
@@ -250,7 +250,7 @@ function dualPaneTransfer(direction,move){
  });
 }
 $("dualPaneOpen").onclick=dualPaneOpen;
-$("dualPaneClose").onclick=()=>{$("dualPaneWorkspace").hidden=true;$("storageBanner").removeAttribute("hidden");$("fileList").style.display="";$("breadcrumbs").style.display="";if(page==="files")refresh()};
+$("dualPaneClose").onclick=()=>{$("dualPaneWorkspace").hidden=true;document.querySelector(".storage-banner")?.removeAttribute("hidden");setPage(page)};
 $("dpCopyRight").onclick=()=>dualPaneTransfer("right",false);
 $("dpMoveRight").onclick=()=>dualPaneTransfer("right",true);
 $("dpCopyLeft").onclick=()=>dualPaneTransfer("left",false);
