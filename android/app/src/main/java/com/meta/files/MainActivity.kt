@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
@@ -127,8 +128,9 @@ private fun MetaFilesNativeApp(
     val prefs = remember { context.getSharedPreferences("metafiles-ui", Context.MODE_PRIVATE) }
     val favorites = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("favorites", emptySet()) ?: emptySet()) } }
     val recent = remember { mutableStateListOf<String>().apply { addAll(prefs.getString("recent", "").orEmpty().split("\n").filter { it.isNotBlank() }) } }
-    var design by remember { mutableStateOf("Warm Material") }
-    var shell by remember { mutableStateOf("Dual Pane") }
+    var design by remember { mutableStateOf(prefs.getString("design", "Warm Material") ?: "Warm Material") }
+    var shell by remember { mutableStateOf(prefs.getString("shell", "Dual Pane") ?: "Dual Pane") }
+    LaunchedEffect(design, shell) { prefs.edit().putString("design", design).putString("shell", shell).apply() }
     val pane = if (active == 0) left else right
     val other = if (active == 0) right else left
     fun toggleFavorite(path: String) { if (favorites.contains(path)) favorites.remove(path) else favorites.add(path); prefs.edit().putStringSet("favorites", favorites.toSet()).apply() }
@@ -462,20 +464,20 @@ private fun MetaFilesNativeApp(
         }
         if (pending == "settings") {
             AlertDialog(onDismissRequest = { pending = null }, title = { Text("Настройки интерфейса") },
-                text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                text = { Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Оболочка интерфейса", fontWeight = FontWeight.SemiBold)
                     listOf("Dual Pane", "Visual Cards", "Material Minimal").forEach { option ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { shell = option }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = shell == option, onClick = { shell = option })
-                            Text(option, modifier = Modifier.padding(start = 6.dp))
+                            Text(option, modifier = Modifier.padding(start = 6.dp).weight(1f))
                         }
                     }
                     Divider()
                     Text("Визуальный стиль", fontWeight = FontWeight.SemiBold)
                     listOf("Warm Material", "Neon Cyber", "Aqua Glass").forEach { option ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { design = option }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = design == option, onClick = { design = option })
-                            Column(Modifier.padding(start = 6.dp)) {
+                            Column(Modifier.padding(start = 6.dp).weight(1f)) {
                                 Text(option, fontWeight = FontWeight.Medium)
                                 Text(when (option) {
                                     "Warm Material" -> "Кремовый фон и оранжевые акценты"
@@ -487,9 +489,17 @@ private fun MetaFilesNativeApp(
                     }
                     Divider()
                     Text("Хранилища", fontWeight = FontWeight.SemiBold)
-                    roots().forEach { root ->
-                        TextButton(onClick = { pane.path = root.absolutePath; pane.selected.clear(); pending = null }) {
-                            Icon(Icons.Default.Storage, null); Spacer(Modifier.width(8.dp)); Text(root.name.ifBlank { "Внутренняя память" })
+                    roots().forEachIndexed { index, root ->
+                        val label = if (index == 0) "Внутренняя память" else "SD-карта"
+                        val total = root.totalSpace
+                        val used = total - root.freeSpace
+                        TextButton(onClick = { pane.path = root.absolutePath; pane.selected.clear(); screen = "Файлы"; pending = null }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Storage, null)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(label)
+                                Text(formatSize(used) + " занято · " + formatSize(total) + " всего", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 } }, confirmButton = { TextButton(onClick = { pending = null }) { Text("Готово") } })
