@@ -1,6 +1,11 @@
 package com.meta.files
 
 import android.app.Activity
+import android.os.Environment
+import android.os.Build
+import android.os.StatFs
+import android.provider.Settings
+import java.io.File
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -55,6 +60,17 @@ class MainActivity : Activity() {
     }
 
     inner class NativeBridge {
+        @JavascriptInterface
+        fun getStorageInfo(): String { return try {
+            val access=Build.VERSION.SDK_INT<30 || Environment.isExternalStorageManager()
+            val volumes=JSONArray();val seen=HashSet<String>();val primary=Environment.getExternalStorageDirectory()
+            val candidates=ArrayList<Pair<File,Boolean>>();candidates.add(Pair(primary,false))
+            getExternalFilesDirs(null).filterNotNull().forEach{d->val root=File(d.absolutePath.substringBefore("/Android/data/"));if(root.exists()&&root.absolutePath!=primary.absolutePath)candidates.add(Pair(root,true))}
+            candidates.forEach{(root,removable)->if(root.exists()&&seen.add(root.absolutePath)){val st=StatFs(root.absolutePath);volumes.put(JSONObject().put("name",if(removable)"SD-карта" else "Внутренняя память").put("path",root.canonicalPath).put("removable",removable).put("total",st.totalBytes).put("free",st.availableBytes))}}
+            JSONObject().put("ok",true).put("hasAccess",access).put("volumes",volumes).toString()
+        }catch(e:Exception){errorJson("STORAGE_INFO_FAILED",e)} }
+        @JavascriptInterface fun requestAllFilesAccess(){runOnUiThread{if(Build.VERSION.SDK_INT>=30&&!Environment.isExternalStorageManager())startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,Uri.parse("package:"+packageName)))}}
+        @JavascriptInterface fun listStoragePath(path:String):String{return try{if(Build.VERSION.SDK_INT>=30&&!Environment.isExternalStorageManager())throw SecurityException("Разрешите доступ ко всем файлам в настройках Android");val f=File(path).canonicalFile;val base=Environment.getExternalStorageDirectory().canonicalFile;if(f.path!=base.path&&!f.path.startsWith(base.path+File.separator))throw SecurityException("Недопустимый путь");if(!f.isDirectory)throw IllegalArgumentException("Папка не найдена");val arr=JSONArray();f.listFiles()?.forEach{x->arr.put(JSONObject().put("name",x.name).put("path",x.absolutePath).put("dir",x.isDirectory).put("size",if(x.isFile)x.length() else 0L))};JSONObject().put("ok",true).put("items",arr).toString()}catch(e:Exception){errorJson("STORAGE_LIST_FAILED",e)}}
         @JavascriptInterface
         fun getLastFolder(): String {
             val tree = selectedTreeUri
