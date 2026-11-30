@@ -49,7 +49,7 @@ private data class FsItem(val file: File) {
 private class BrowserPane(root: String) {
     var path by mutableStateOf(root)
     var items by mutableStateOf<List<FsItem>>(emptyList())
-    var selected by mutableStateOf<String?>(null)
+    val selected = mutableStateListOf<String>()
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
 }
@@ -111,25 +111,25 @@ private fun MetaFilesNativeApp(
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<String?>(null) }
     var appearance by remember { mutableStateOf("Светлая") }
+    var shell by remember { mutableStateOf("Dual Pane") }
     val pane = if (active == 0) left else right
     val other = if (active == 0) right else left
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(active, pane.path, refresh) {
-        pane.loading = true
-        pane.error = null
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val dir = File(pane.path).canonicalFile
-                require(dir.isDirectory) { "Папка недоступна" }
-                (dir.listFiles() ?: emptyArray()).sortedWith(
-                    compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })
-                ).map(::FsItem)
+    LaunchedEffect(left.path, right.path, refresh) {
+        listOf(left, right).forEach { it.loading = true; it.error = null }
+        withContext(Dispatchers.IO) {
+            listOf(left, right).forEach { target ->
+                val result = runCatching {
+                    val dir = File(target.path).canonicalFile
+                    require(dir.isDirectory) { "Папка недоступна" }
+                    (dir.listFiles() ?: emptyArray()).sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })).map(::FsItem)
+                }
+                result.onSuccess { target.items = it }.onFailure { target.error = it.message ?: "Не удалось прочитать папку" }
+                target.loading = false
             }
         }
-        result.onSuccess { pane.items = it }.onFailure { pane.error = it.message ?: "Не удалось прочитать папку" }
-        pane.loading = false
     }
 
     LaunchedEffect(message) {
@@ -200,13 +200,14 @@ private fun MetaFilesNativeApp(
                     tonalElevation = 5.dp, shadowElevation = 8.dp) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 5.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        ActionItem(Icons.Default.ContentCopy, "Копировать", pane.selected != null) {
-                            val source = File(pane.selected!!)
+                        ActionItem(Icons.Default.ContentCopy, "Копировать", pane.selected.isNotEmpty()) {
+                            val sources = pane.selected.toList().map(::File)
                             val destination = File(other.path)
-                            scope.launch { runTransfer(source, destination, false,
-                                onDone = { message = "Скопировано: ${it.name}"; refresh++ },
-                                onError = { message = it }) }
-                            pane.selected = null
+                            scope.launch {
+                                sources.forEach { source -> runTransfer(source, destination, false,
+                                    onDone = { message = "Скопировано: ${it.name}"; refresh++ }, onError = { message = it }) }
+                                pane.selected.clear()
+                            }
                         }
                         ActionItem(Icons.Default.DriveFileMove, "Переместить", pane.selected != null) {
                             val source = File(pane.selected!!)
@@ -279,8 +280,8 @@ private fun MetaFilesNativeApp(
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaneTab("ЛЕВАЯ ПАНЕЛЬ", active == 0, Modifier.weight(1f)) { active = 0 }
-                    PaneTab("ПРАВАЯ ПАНЕЛЬ", active == 1, Modifier.weight(1f)) { active = 1 }
+                    PaneTab("ЛЕВАЯ · ${left.selected.size}", active == 0, Modifier.weight(1f)) { active = 0 }
+                    PaneTab("ПРАВАЯ · ${right.selected.size}", active == 1, Modifier.weight(1f)) { active = 1 }
                 }
                 Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp), shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)) {
@@ -308,7 +309,7 @@ private fun MetaFilesNativeApp(
                     else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
                         contentPadding = PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         items(pane.items, key = { it.file.absolutePath }) { item ->
-                            val chosen = pane.selected == item.file.absolutePath
+                            val chosen = pane.selected.contains(item.file.absolutePath)
                             Surface(
                                 color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                                 shape = RoundedCornerShape(10.dp),
@@ -318,7 +319,7 @@ private fun MetaFilesNativeApp(
                                 ),
                                 modifier = Modifier.fillMaxWidth().combinedClickable(
                                     onClick = {
-                                        if (pane.selected != null) pane.selected = if (chosen) null else item.file.absolutePath
+                                        if (pane.selected != null) if (chosen) pane.selected.remove(item.file.absolutePath) else pane.selected.add(item.file.absolutePath)
                                         else if (item.isDirectory) pane.path = item.file.absolutePath
                                         else {
                                             runCatching {
@@ -335,14 +336,14 @@ private fun MetaFilesNativeApp(
                                     onLongClick = { pane.selected = if (chosen) null else item.file.absolutePath }
                                 )
                             ) {
-                                Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.padding(horizontal = 12.dp, vertical = if (shell == "Material Minimal") 7.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                                         Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
                                             contentDescription = null, tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(11.dp).size(23.dp))
                                     }
                                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                        Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1)
+                                        Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1, style = if (shell == "Material Minimal") MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall)
                                         Text(if (item.isDirectory) "Папка" else "${formatSize(item.file.length())} · ${DateFormat.getDateInstance().format(Date(item.file.lastModified()))}",
                                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -358,7 +359,15 @@ private fun MetaFilesNativeApp(
         if (pending == "settings") {
             AlertDialog(onDismissRequest = { pending = null }, title = { Text("Настройки интерфейса") },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Оболочка", fontWeight = FontWeight.SemiBold)
+                    Text("Оболочка интерфейса", fontWeight = FontWeight.SemiBold)
+                    listOf("Dual Pane", "Visual Cards", "Material Minimal").forEach { option ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = shell == option, onClick = { shell = option })
+                            Text(option, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                    Divider()
+                    Text("Тема", fontWeight = FontWeight.SemiBold)
                     listOf("Светлая", "Тёмная").forEach { option ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = appearance == option, onClick = { appearance = option })
