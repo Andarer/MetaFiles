@@ -171,14 +171,14 @@ private fun MetaFilesNativeApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+                        containerColor = MaterialTheme.colorScheme.surface,
                         titleContentColor = MaterialTheme.colorScheme.onSurface,
                         actionIconContentColor = MaterialTheme.colorScheme.onSurface
                     ),
                     title = {
                         Column {
                             Text("MetaFiles", fontWeight = FontWeight.Bold)
-                            Text("Dual Pane · Профессиональный режим", style = MaterialTheme.typography.labelSmall,
+                            Text(when (shell) { "Visual Cards" -> "Карточный обзор"; "Material Minimal" -> "Минималистичный режим"; else -> "Двухпанельный режим" }, style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
@@ -258,7 +258,7 @@ private fun MetaFilesNativeApp(
                                             Text(if (index == 0) "Внутренняя память" else "SD-карта", fontWeight = FontWeight.SemiBold,
                                                 style = MaterialTheme.typography.labelLarge, maxLines = 1)
                                         }
-                                        Text("\u0024{formatSize(used)} / \u0024{formatSize(total)}", style = MaterialTheme.typography.labelSmall,
+                                        Text("${formatSize(used)} / ${formatSize(total)}", style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         LinearProgressIndicator(progress = { used.toFloat() / total.toFloat() }, Modifier.fillMaxWidth())
                                     }
