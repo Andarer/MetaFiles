@@ -36,3 +36,32 @@ PR: #4 (оставлять открытым, не выполнять merge бе�
 2. Проверить сценарии восстановления persisted tree permission и отказа после отзыва разрешения.
 3. Проверить FileProvider path exposure и URI grants на реальном устройстве/эмуляторе.
 4. После стабилизации начать provider/domain abstraction отдельным небольшим этапом.
+
+
+## Сессия 2 — первый provider adapter block
+
+### Реализовано
+- Добавлен `SafStorageProvider`, привязанный к конкретному пользовательскому SAF tree. Входящие ресурсы проверяются по provider ID, content authority и tree document ID; операции с корнем запрещены.
+- Добавлен `SharedStorageProvider`, привязанный к canonical root одного тома. Проверяется доступ к общему хранилищу и containment каждого пути внутри корня; элементы с canonical path вне тома отбрасываются.
+- Оба адаптера выполняют файловые операции через `Dispatchers.IO` и возвращают типизированный `StorageResult`.
+- Добавлен `StorageProviderRegistry`: provider ID уникальны, а неизвестный provider ID возвращает явную ошибку.
+- Добавлена зависимость kotlinx-coroutines-android 1.7.3.
+- Расширены JVM-тесты: разрешение правильного провайдера, отказ для неизвестного ID и запрет дублирующихся ID.
+- SAF write capability не выставляется без соответствующего provider flag; использование более нового флага защищено проверкой API level.
+
+### Важная граница готовности
+- Адаптеры пока не подключены к текущему JavaScript bridge и HTML UI. Старые bridge-методы продолжают работать напрямую через MainActivity.
+- Нет Android instrumentation tests с реальным DocumentsProvider, SD-картой или физическим файловым томом.
+- SAF capability flags и поведение OEM DocumentsProvider требуют проверки на реальном устройстве.
+- Проверка canonical path уменьшает риск выхода из корня, но не устраняет полностью race/TOCTOU между проверкой и файловой операцией.
+- Физическое тестирование на OPPO A74 не выполнялось.
+
+### CI
+- Предыдущий исправленный pipeline для коммита `c9707e6` завершился успешно: JVM unit tests, assembleDebug и upload artifact прошли.
+- Новый adapter block требует отдельного успешного CI на актуальном HEAD; до этого нельзя заявлять его сборочную проверку.
+
+### Следующий этап
+1. Дождаться CI на полном adapter block и исправить все ошибки.
+2. Подключить registry к native bridge, сохранив обратную совместимость существующего JS API на время миграции.
+3. Добавить provider integration tests и тесты на потерю/отзыв SAF permission.
+4. После этого переносить UI на единую асинхронную операционную модель.
