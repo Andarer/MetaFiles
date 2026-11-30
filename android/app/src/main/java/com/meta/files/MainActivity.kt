@@ -28,9 +28,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -159,46 +159,46 @@ private fun MetaFilesNativeApp(
     }
 
     val warmColors = lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFFE87916),
+        primary = androidx.compose.ui.graphics.Color(0xFF5265D8),
         onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-        secondary = androidx.compose.ui.graphics.Color(0xFFB85C22),
-        background = androidx.compose.ui.graphics.Color(0xFFF3EDE4),
-        surface = androidx.compose.ui.graphics.Color(0xFFFFFBF5),
-        onSurface = androidx.compose.ui.graphics.Color(0xFF28231F),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFECE2D6),
-        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF74685E),
-        primaryContainer = androidx.compose.ui.graphics.Color(0xFFFFE0C2),
-        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF572500),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFFF4DCCB),
-        outline = androidx.compose.ui.graphics.Color(0xFFD8C9B9)
+        secondary = androidx.compose.ui.graphics.Color(0xFF16A88A),
+        background = androidx.compose.ui.graphics.Color(0xFFF2F5FA),
+        surface = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+        onSurface = androidx.compose.ui.graphics.Color(0xFF172238),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFE8EDF6),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF66738A),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFFE0E7FF),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF24358D),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFFDDF7F0),
+        outline = androidx.compose.ui.graphics.Color(0xFFD5DDE9)
     )
     val neonColors = darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFFB56BFF),
-        onPrimary = androidx.compose.ui.graphics.Color(0xFF180B29),
-        secondary = androidx.compose.ui.graphics.Color(0xFF38DDF2),
-        background = androidx.compose.ui.graphics.Color(0xFF090B14),
-        surface = androidx.compose.ui.graphics.Color(0xFF141827),
-        onSurface = androidx.compose.ui.graphics.Color(0xFFF0EEFA),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF252B40),
-        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFB1B7CE),
-        primaryContainer = androidx.compose.ui.graphics.Color(0xFF3B245A),
-        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFF1DFFF),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF153D4A),
-        outline = androidx.compose.ui.graphics.Color(0xFF46516B)
+        primary = androidx.compose.ui.graphics.Color(0xFF8B7CFF),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF111225),
+        secondary = androidx.compose.ui.graphics.Color(0xFF45D6C5),
+        background = androidx.compose.ui.graphics.Color(0xFF101522),
+        surface = androidx.compose.ui.graphics.Color(0xFF192234),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFEAF0FF),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF25334A),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAAB9D0),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFF34345F),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFE8E5FF),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF173F43),
+        outline = androidx.compose.ui.graphics.Color(0xFF43536D)
     )
     val aquaColors = lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF168BD4),
+        primary = androidx.compose.ui.graphics.Color(0xFF087F9E),
         onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-        secondary = androidx.compose.ui.graphics.Color(0xFF20B9A6),
-        background = androidx.compose.ui.graphics.Color(0xFFEAF5FC),
-        surface = androidx.compose.ui.graphics.Color(0xFFF8FCFF),
-        onSurface = androidx.compose.ui.graphics.Color(0xFF142D40),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFDCEFFA),
-        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF58758A),
-        primaryContainer = androidx.compose.ui.graphics.Color(0xFFD1EAFE),
-        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF063B60),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFFD1F4EE),
-        outline = androidx.compose.ui.graphics.Color(0xFFC4DDEB)
+        secondary = androidx.compose.ui.graphics.Color(0xFF2AAB91),
+        background = androidx.compose.ui.graphics.Color(0xFFEFF8F8),
+        surface = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+        onSurface = androidx.compose.ui.graphics.Color(0xFF12333D),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFDDEFF0),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF58777D),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFFCDEDF2),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF064B60),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFFD5F4E9),
+        outline = androidx.compose.ui.graphics.Color(0xFFC8DFE0)
     )
     val metaColors = when (design) {
         "Neon Cyber" -> neonColors
@@ -213,7 +213,7 @@ private fun MetaFilesNativeApp(
                     DrawerBrand(design)
                     Divider()
                     listOf(
-                        "Главная" to Icons.Default.Home,
+                        "Главная" to Icons.Rounded.Home,
                         "Файлы" to Icons.Default.Folder,
                         "Очередь операций" to Icons.Default.Sync,
                         "Избранное" to Icons.Default.Star,
@@ -632,7 +632,7 @@ private fun PaneSurface(
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                 IconButton(onClick = { File(pane.path).parentFile?.let { pane.path = it.absolutePath; pane.selected.clear() } },
-                    enabled = File(pane.path).parent != null) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                    enabled = File(pane.path).parent != null) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад") }
                 Text(File(pane.path).name.ifBlank { "Внутренняя память" }, Modifier.weight(1f), maxLines = 1,
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             }
