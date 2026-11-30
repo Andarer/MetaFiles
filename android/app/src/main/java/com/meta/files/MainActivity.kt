@@ -124,6 +124,37 @@ class MainActivity : Activity() {
         } catch (e: Exception) { errorJson("STORAGE_LIST_FAILED", e) }
 
         @JavascriptInterface
+        fun createStorageDirectory(parentPath: String, name: String): String = try {
+            requireValidName(name)
+            val parent = resolveStorageFile(parentPath)
+            if (!parent.isDirectory || !parent.canWrite()) throw SecurityException("Нет права записи в эту папку")
+            val created = File(parent, name)
+            if (created.exists() || !created.mkdir()) throw IllegalStateException("Не удалось создать папку")
+            JSONObject().put("ok", true).put("path", created.canonicalPath).toString()
+        } catch (e: Exception) { errorJson("STORAGE_CREATE_FAILED", e) }
+
+        @JavascriptInterface
+        fun renameStorageEntry(path: String, newName: String): String = try {
+            requireValidName(newName)
+            val source = resolveStorageFile(path)
+            val parent = source.parentFile ?: throw SecurityException("Нельзя переименовать корень накопителя")
+            val target = File(parent, newName)
+            if (!source.exists() || !source.canWrite() || !parent.canWrite()) throw SecurityException("Нет права на изменение")
+            if (target.exists()) throw IllegalStateException("Элемент с таким именем уже существует")
+            if (!source.renameTo(target)) throw IllegalStateException("Android не выполнил переименование")
+            JSONObject().put("ok", true).put("path", target.canonicalPath).toString()
+        } catch (e: Exception) { errorJson("STORAGE_RENAME_FAILED", e) }
+
+        @JavascriptInterface
+        fun deleteStorageEntry(path: String): String = try {
+            val target = resolveStorageFile(path)
+            if (storageRoots().any { it.path == target.path }) throw SecurityException("Нельзя удалить корень накопителя")
+            if (!target.exists() || !target.canWrite() || target.parentFile?.canWrite() != true) throw SecurityException("Нет права на удаление")
+            if (!target.deleteRecursively()) throw IllegalStateException("Не удалось удалить элемент")
+            JSONObject().put("ok", true).toString()
+        } catch (e: Exception) { errorJson("STORAGE_DELETE_FAILED", e) }
+
+        @JavascriptInterface
         fun openStorageFile(path: String): String = try {
             val file = resolveStorageFile(path)
             if (!file.isFile || !file.canRead()) throw SecurityException("Файл недоступен для чтения")
