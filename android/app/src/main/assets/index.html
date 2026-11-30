@@ -121,7 +121,7 @@ function loadDevices(){
  $("accessBanner").style.display=r.ok&&r.hasAccess?"none":"flex";
  $("deviceGrid").innerHTML=r.ok?(r.volumes||[]).map(v=>{
   let used=v.total-v.free,pct=v.total?Math.round(used/v.total*100):0;
-  return '<button class="device-card" data-volume="'+esc(v.path)+'"><div class="device-card-top"><span class="device-card-icon">'+MetaIcons.svg("hard-drive")+'</span><span><span class="device-card-title">'+esc(v.name)+'</span><span class="device-card-sub">Накопитель · нажмите, чтобы открыть</span></span></div><div class="device-numbers"><span>Занято '+bytes(used)+'</span><b>'+pct+'%</b></div><div class="device-track"><div class="device-fill" style="width:'+pct+'%"></div></div><div class="device-foot"><span>Свободно '+bytes(v.free)+'</span><span>Всего '+bytes(v.total)+'</span></div></button>';
+  return '<button class="device-card" data-volume="'+esc(v.path)+'"><div class="device-card-top"><span class="device-card-icon">'+MetaIcons.svg("brand")+'</span><span><span class="device-card-title">'+esc(v.name)+'</span><span class="device-card-sub">Накопитель · нажмите, чтобы открыть</span></span></div><div class="device-numbers"><span>Занято '+bytes(used)+'</span><b>'+pct+'%</b></div><div class="device-track"><div class="device-fill" style="width:'+pct+'%"></div></div><div class="device-foot"><span>Свободно '+bytes(v.free)+'</span><span>Всего '+bytes(v.total)+'</span></div></button>';
  }).join(""):"";
  document.querySelectorAll("[data-volume]").forEach(b=>b.onclick=()=>{systemRoot=b.dataset.volume;openSystemPath(systemRoot)});
 }
