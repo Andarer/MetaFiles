@@ -1,0 +1,336 @@
+package com.meta.files
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import android.webkit.MimeTypeMap
+import android.content.ActivityNotFoundException
+import android.widget.Toast
+import com.meta.files.storage.StorageTransferEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+
+private data class FsItem(val file: File) {
+    val isDirectory get() = file.isDirectory
+    val name get() = file.name.ifBlank { file.absolutePath }
+}
+
+private class BrowserPane(root: String) {
+    var path by mutableStateOf(root)
+    var items by mutableStateOf<List<FsItem>>(emptyList())
+    var selected by mutableStateOf<String?>(null)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+}
+
+class MainActivity : ComponentActivity() {
+    private fun roots(): List<File> {
+        val result = linkedMapOf<String, File>()
+        val primary = Environment.getExternalStorageDirectory().canonicalFile
+        result[primary.path] = primary
+        getExternalFilesDirs(null).filterNotNull().forEach { dir ->
+            val marker = File.separator + "Android" + File.separator + "data" + File.separator
+            val raw = dir.absolutePath.substringBefore(marker)
+            runCatching { File(raw).canonicalFile }.getOrNull()?.takeIf { it.exists() }?.let { result[it.path] = it }
+        }
+        return result.values.toList()
+    }
+
+    private fun hasStorageAccess(): Boolean =
+        Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+
+    private fun requestStorageAccess() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            }.onFailure {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val initial = roots().firstOrNull()?.absolutePath ?: Environment.getExternalStorageDirectory().absolutePath
+        setContent {
+            MetaFilesNativeApp(
+                initialPath = initial,
+                hasAccess = { hasStorageAccess() },
+                requestAccess = { requestStorageAccess() },
+                roots = { roots() }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun MetaFilesNativeApp(
+    initialPath: String,
+    hasAccess: () -> Boolean,
+    requestAccess: () -> Unit,
+    roots: () -> List<File>
+) {
+    val context = LocalContext.current
+    val left = remember { BrowserPane(initialPath) }
+    val right = remember { BrowserPane(initialPath) }
+    var active by remember { mutableIntStateOf(0) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<String?>(null) }
+    val pane = if (active == 0) left else right
+    val other = if (active == 0) right else left
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(active, pane.path, refresh) {
+        pane.loading = true
+        pane.error = null
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(pane.path).canonicalFile
+                require(dir.isDirectory) { "Папка недоступна" }
+                (dir.listFiles() ?: emptyArray()).sortedWith(
+                    compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })
+                ).map(::FsItem)
+            }
+        }
+        result.onSuccess { pane.items = it }.onFailure { pane.error = it.message ?: "Не удалось прочитать папку" }
+        pane.loading = false
+    }
+
+    LaunchedEffect(message) {
+        message?.let { snackbar.showSnackbar(it); message = null }
+    }
+
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF176B55),
+        secondary = androidx.compose.ui.graphics.Color(0xFF52665D),
+        surface = androidx.compose.ui.graphics.Color(0xFFF8FAF8),
+        background = androidx.compose.ui.graphics.Color(0xFFF3F6F3)
+    )) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("MetaFiles", fontWeight = FontWeight.Bold)
+                            Text("Файловый менеджер", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { active = 1 - active }) {
+                            Icon(Icons.Default.SwapHoriz, contentDescription = "Сменить панель")
+                        }
+                        IconButton(onClick = { refresh++ }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Обновить")
+                        }
+                        IconButton(onClick = { pending = "storage" }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Меню")
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                Surface(tonalElevation = 3.dp) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        ActionItem(Icons.Default.ContentCopy, "Копировать", pane.selected != null) {
+                            val source = File(pane.selected!!)
+                            val destination = File(other.path)
+                            scope.launch { runTransfer(source, destination, false,
+                                onDone = { message = "Скопировано: ${it.name}"; refresh++ },
+                                onError = { message = it }) }
+                            pane.selected = null
+                        }
+                        ActionItem(Icons.Default.DriveFileMove, "Переместить", pane.selected != null) {
+                            val source = File(pane.selected!!)
+                            val destination = File(other.path)
+                            scope.launch { runTransfer(source, destination, true,
+                                onDone = { message = "Перемещено: ${it.name}"; refresh++ },
+                                onError = { message = it }) }
+                            pane.selected = null
+                        }
+                        ActionItem(Icons.Default.SelectAll, "Снять выбор", pane.selected != null) {
+                            pane.selected = null
+                        }
+                        ActionItem(Icons.Default.Home, "Хранилища", true) {
+                            pane.path = roots().firstOrNull()?.absolutePath ?: initialPath
+                            pane.selected = null
+                        }
+                    }
+                }
+            }
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (!hasAccess()) {
+                    Card(Modifier.fillMaxWidth().padding(12.dp), colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Нужен доступ к файлам", fontWeight = FontWeight.Bold)
+                            Text("Разреши MetaFiles доступ к общему хранилищу в настройках Android.")
+                            Button(onClick = requestAccess, modifier = Modifier.fillMaxWidth()) {
+                                Text("Открыть настройки доступа")
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaneTab("Панель 1", active == 0, Modifier.weight(1f)) { active = 0 }
+                    PaneTab("Панель 2", active == 1, Modifier.weight(1f)) { active = 1 }
+                }
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp), shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        IconButton(onClick = {
+                            val parent = File(pane.path).parentFile
+                            if (parent != null) { pane.path = parent.absolutePath; pane.selected = null }
+                        }, enabled = File(pane.path).parent != null) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(File(pane.path).name.ifBlank { "Внутренняя память" }, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(pane.path, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { pane.path = initialPath; pane.selected = null }) {
+                            Icon(Icons.Default.Home, contentDescription = "Домой")
+                        }
+                    }
+                }
+                when {
+                    pane.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    pane.error != null -> EmptyState("Не удалось открыть папку", pane.error ?: "")
+                    pane.items.isEmpty() -> EmptyState("Папка пуста", "Здесь пока нет файлов")
+                    else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        items(pane.items, key = { it.file.absolutePath }) { item ->
+                            val chosen = pane.selected == item.file.absolutePath
+                            Surface(
+                                color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(13.dp),
+                                modifier = Modifier.fillMaxWidth().combinedClickable(
+                                    onClick = {
+                                        if (pane.selected != null) pane.selected = if (chosen) null else item.file.absolutePath
+                                        else if (item.isDirectory) pane.path = item.file.absolutePath
+                                        else {
+                                            runCatching {
+                                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", item.file)
+                                                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(item.file.extension.lowercase()) ?: "*/*"
+                                                val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                                context.startActivity(intent)
+                                            }.onFailure {
+                                                if (it is ActivityNotFoundException) Toast.makeText(context, "Нет приложения для открытия этого файла", Toast.LENGTH_SHORT).show()
+                                                else Toast.makeText(context, it.message ?: "Не удалось открыть файл", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    onLongClick = { pane.selected = if (chosen) null else item.file.absolutePath }
+                                )
+                            ) {
+                                Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                        Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
+                                            contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(11.dp).size(23.dp))
+                                    }
+                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1)
+                                        Text(if (item.isDirectory) "Папка" else "${formatSize(item.file.length())} · ${DateFormat.getDateInstance().format(Date(item.file.lastModified()))}",
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (chosen) Icon(Icons.Default.CheckCircle, contentDescription = "Выбрано", tint = MaterialTheme.colorScheme.primary)
+                                    else if (item.isDirectory) Icon(Icons.Default.ChevronRight, contentDescription = "Открыть")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (pending == "storage") {
+            AlertDialog(onDismissRequest = { pending = null }, title = { Text("Хранилища") },
+                text = { Column { roots().forEach { root ->
+                    TextButton(onClick = { pane.path = root.absolutePath; pane.selected = null; pending = null }) {
+                        Icon(Icons.Default.Storage, null); Spacer(Modifier.width(8.dp)); Text(root.name.ifBlank { "Внутренняя память" })
+                    }
+                } } }, confirmButton = { TextButton(onClick = { pending = null }) { Text("Закрыть") } })
+        }
+    }
+}
+
+@Composable
+private fun PaneTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = modifier, colors = ButtonDefaults.filledTonalButtonColors(
+        containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+        Text(label)
+    }
+}
+
+@Composable
+private fun ActionItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 5.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = label)
+            Text(label, fontSize = 10.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, detail: String) {
+    Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(44.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private suspend fun runTransfer(source: File, destination: File, move: Boolean, onDone: (File) -> Unit, onError: (String) -> Unit) {
+    val result = withContext(Dispatchers.IO) {
+        runCatching { if (move) StorageTransferEngine.move(source, destination) else StorageTransferEngine.copy(source, destination) }
+    }
+    result.onSuccess { onDone(it.destination) }.onFailure { onError(it.message ?: "Операция не выполнена") }
+}
+
+private fun formatSize(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes Б"
+    bytes < 1024 * 1024 -> "${bytes / 1024} КБ"
+    bytes < 1024L * 1024 * 1024 -> "${bytes / (1024 * 1024)} МБ"
+    else -> "${bytes / (1024L * 1024 * 1024)} ГБ"
+}
