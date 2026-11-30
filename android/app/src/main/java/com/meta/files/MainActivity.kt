@@ -381,7 +381,7 @@ private fun MetaFilesNativeApp(
                     if (maxWidth >= 700.dp && shell == "Dual Pane") {
                         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PaneSurface(left, "ЛЕВАЯ", Modifier.weight(1f), active == 0, { active = 0 }, initialPath, shell, searchQuery, favorites.toSet(), ::toggleFavorite, ::markRecent)
-                            PaneSurface(right, "ПРАВАЯ", Modifier.weight(1f), active == 1, { active = 1 }, initialPath, shell, searchQuery)
+                            PaneSurface(right, "ПРАВАЯ", Modifier.weight(1f), active == 1, { active = 1 }, initialPath, shell, searchQuery, favorites.toSet(), ::toggleFavorite, ::markRecent)
                         }
                     } else {
                         Column(Modifier.fillMaxSize()) {
