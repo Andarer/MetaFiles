@@ -5,6 +5,8 @@ import android.os.Environment
 import android.os.Build
 import android.os.StatFs
 import android.provider.Settings
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import java.io.File
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -70,7 +72,90 @@ class MainActivity : Activity() {
             JSONObject().put("ok",true).put("hasAccess",access).put("volumes",volumes).toString()
         }catch(e:Exception){errorJson("STORAGE_INFO_FAILED",e)} }
         @JavascriptInterface fun requestAllFilesAccess(){runOnUiThread{if(Build.VERSION.SDK_INT>=30&&!Environment.isExternalStorageManager())startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,Uri.parse("package:"+packageName)))}}
-        @JavascriptInterface fun listStoragePath(path:String):String{return try{if(Build.VERSION.SDK_INT>=30&&!Environment.isExternalStorageManager())throw SecurityException("Разрешите доступ ко всем файлам в настройках Android");val f=File(path).canonicalFile;val base=Environment.getExternalStorageDirectory().canonicalFile;val roots=getExternalFilesDirs(null).filterNotNull().map{File(it.absolutePath.substringBefore("/Android/data/")).canonicalFile}+base;if(roots.none{f.path==it.path||f.path.startsWith(it.path+File.separator)})throw SecurityException("Недопустимый путь");if(!f.isDirectory)throw IllegalArgumentException("Папка не найдена");val arr=JSONArray();f.listFiles()?.forEach{x->arr.put(JSONObject().put("name",x.name).put("path",x.absolutePath).put("dir",x.isDirectory).put("size",if(x.isFile)x.length() else 0L))};JSONObject().put("ok",true).put("items",arr).toString()}catch(e:Exception){errorJson("STORAGE_LIST_FAILED",e)}}
+        private fun storageRoots(): List<File> {
+            val roots = LinkedHashMap<String, File>()
+            val primary = Environment.getExternalStorageDirectory().canonicalFile
+            roots[primary.path] = primary
+            getExternalFilesDirs(null).filterNotNull().forEach { dir ->
+                val marker = File.separator + "Android" + File.separator + "data" + File.separator
+                val raw = dir.absolutePath.substringBefore(marker)
+                try {
+                    val root = File(raw).canonicalFile
+                    if (root.exists()) roots[root.path] = root
+                } catch (_: Exception) { }
+            }
+            return roots.values.toList()
+        }
+
+        private fun resolveStorageFile(path: String): File {
+            if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                throw SecurityException("Сначала разрешите управление всеми файлами в настройках Android")
+            }
+            val file = File(path).canonicalFile
+            val allowed = storageRoots().any { root ->
+                file.path == root.path || file.path.startsWith(root.path + File.separator)
+            }
+            if (!allowed) throw SecurityException("Путь находится вне доступного общего хранилища")
+            return file
+        }
+
+        @JavascriptInterface
+        fun listStoragePath(path: String): String = try {
+            val folder = resolveStorageFile(path)
+            if (!folder.isDirectory) throw IllegalArgumentException("Это не папка")
+            val entries = folder.listFiles() ?: throw SecurityException("Android не разрешил прочитать эту папку")
+            val items = JSONArray()
+            entries.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })).forEach { file ->
+                val ext = file.extension.lowercase()
+                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: ""
+                items.put(JSONObject()
+                    .put("name", file.name)
+                    .put("path", file.canonicalPath)
+                    .put("dir", file.isDirectory)
+                    .put("size", if (file.isFile) file.length() else 0L)
+                    .put("modified", file.lastModified())
+                    .put("mime", mime)
+                    .put("hidden", file.isHidden)
+                    .put("readable", file.canRead())
+                    .put("writable", file.canWrite()))
+            }
+            JSONObject().put("ok", true).put("path", folder.path)
+                .put("parent", folder.parent ?: "").put("items", items).toString()
+        } catch (e: Exception) { errorJson("STORAGE_LIST_FAILED", e) }
+
+        @JavascriptInterface
+        fun openStorageFile(path: String): String = try {
+            val file = resolveStorageFile(path)
+            if (!file.isFile || !file.canRead()) throw SecurityException("Файл недоступен для чтения")
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.provider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            runOnUiThread {
+                try { startActivity(intent) }
+                catch (_: ActivityNotFoundException) {
+                    webView.evaluateJavascript("window.nativeToast('Не найдено приложение для открытия этого типа файла')", null)
+                }
+            }
+            JSONObject().put("ok", true).toString()
+        } catch (e: Exception) { errorJson("STORAGE_OPEN_FAILED", e) }
+
+        @JavascriptInterface
+        fun shareStorageFile(path: String): String = try {
+            val file = resolveStorageFile(path)
+            if (!file.isFile || !file.canRead()) throw SecurityException("Файл недоступен для чтения")
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.provider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            runOnUiThread { startActivity(Intent.createChooser(intent, "Поделиться файлом")) }
+            JSONObject().put("ok", true).toString()
+        } catch (e: Exception) { errorJson("STORAGE_SHARE_FAILED", e) }
         @JavascriptInterface
         fun getLastFolder(): String {
             val tree = selectedTreeUri
