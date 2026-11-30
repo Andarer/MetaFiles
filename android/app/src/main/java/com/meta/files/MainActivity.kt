@@ -241,7 +241,7 @@ private fun MetaFilesNativeApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = MaterialTheme.colorScheme.background,
                         titleContentColor = MaterialTheme.colorScheme.onSurface,
                         actionIconContentColor = MaterialTheme.colorScheme.onSurface
                     ),
@@ -257,10 +257,17 @@ private fun MetaFilesNativeApp(
                                 placeholder = { Text("Поиск в текущей папке") },
                                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                                 trailingIcon = { IconButton(onClick = { searchQuery = ""; searchOpen = false }) { Icon(Icons.Rounded.Close, "Закрыть поиск") } })
-                        } else Column {
-                            Text("MetaFiles", fontWeight = FontWeight.Bold)
-                            Text(when (shell) { "Visual Cards" -> "Карточный обзор"; "Material Minimal" -> "Минималистичный режим"; else -> "Двухпанельный режим" }, style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(38.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.FolderSpecial, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
+                                }
+                            }
+                            Column {
+                                Text("MetaFiles", fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
+                                Text(when (shell) { "Visual Cards" -> "Карточный обзор"; "Material Minimal" -> "Минималистичный режим"; else -> "Рабочее пространство" },
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     },
                     actions = {
@@ -278,9 +285,14 @@ private fun MetaFilesNativeApp(
                 )
             },
             bottomBar = {
-                Surface(color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 5.dp, shadowElevation = 8.dp) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 5.dp, vertical = 7.dp),
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(22.dp),
+                    tonalElevation = 3.dp,
+                    shadowElevation = 6.dp
+                ) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 5.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         ActionItem(Icons.Rounded.ContentCopy, "Копировать", pane.selected.isNotEmpty()) {
                             val sources = pane.selected.toList().map(::File)
@@ -350,7 +362,10 @@ private fun MetaFilesNativeApp(
                             roots().forEachIndexed { index, root ->
                                 val total = root.totalSpace.coerceAtLeast(1L)
                                 val used = (total - root.freeSpace).coerceAtLeast(0L)
-                                Card(onClick = { pane.path = root.absolutePath; pane.selected.clear() }, modifier = Modifier.weight(1f).heightIn(min = 92.dp)) {
+                                Card(onClick = { pane.path = root.absolutePath; pane.selected.clear() },
+                                    modifier = Modifier.weight(1f).heightIn(min = 104.dp),
+                                    shape = RoundedCornerShape(22.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(if (index == 0) Icons.Rounded.PhoneAndroid else Icons.Rounded.SdStorage, null,
@@ -546,7 +561,7 @@ private fun ScenicHero(design: String, modifier: Modifier = Modifier) {
     val cyber = design == "Neon Cyber"
     val skyTop = if (cyber) androidx.compose.ui.graphics.Color(0xFF17132D) else if (design == "Aqua Glass") androidx.compose.ui.graphics.Color(0xFFB9E7FA) else androidx.compose.ui.graphics.Color(0xFFDB9C72)
     val skyBottom = if (cyber) androidx.compose.ui.graphics.Color(0xFF3A245B) else if (design == "Aqua Glass") androidx.compose.ui.graphics.Color(0xFFE9F8FF) else androidx.compose.ui.graphics.Color(0xFFFFD9A6)
-    Card(modifier.height(148.dp), shape = RoundedCornerShape(24.dp)) {
+    Card(modifier.height(174.dp), shape = RoundedCornerShape(28.dp), elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
         Box(Modifier.fillMaxSize()) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(Brush.verticalGradient(listOf(skyTop, skyBottom)))
@@ -619,7 +634,7 @@ private fun PaneSurface(
 ) {
     val context = LocalContext.current
     val visibleItems = pane.items.filter { it.name.contains(searchQuery, ignoreCase = true) }
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), RoundedCornerShape(18.dp)).padding(7.dp)) {
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(24.dp)).padding(9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.width(8.dp))
@@ -629,7 +644,7 @@ private fun PaneSurface(
             IconButton(onClick = onActivate) { Icon(Icons.Rounded.CenterFocusStrong, contentDescription = "Активировать панель") }
             IconButton(onClick = { pane.path = initialPath; pane.selected.clear() }) { Icon(Icons.Rounded.Home, contentDescription = "Домой") }
         }
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                 IconButton(onClick = { File(pane.path).parentFile?.let { pane.path = it.absolutePath; pane.selected.clear() } },
                     enabled = File(pane.path).parent != null) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад") }
