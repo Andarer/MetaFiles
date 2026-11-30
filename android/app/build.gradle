@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.meta.files'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.meta.files'
+        minSdk 21
+        targetSdk 28
+        versionCode 4
+        versionName '0.4.0'
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.10.0'
+}
