@@ -87,6 +87,28 @@ class MainActivity : Activity() {
             return roots.values.toList()
         }
 
+        /**
+         * Accept only document URIs granted through the folder tree selected by the user.
+         * A content:// URI from another provider/tree must never be trusted just because
+         * it was passed through the JavaScript bridge.
+         */
+        private fun requireSelectedTreeDocument(uriString: String): Uri {
+            val tree = selectedTreeUri
+                ?: throw IllegalStateException("Сначала подключите папку")
+            val uri = Uri.parse(uriString)
+            if (uri.scheme != "content" || uri.authority != tree.authority ||
+                !DocumentsContract.isDocumentUri(this@MainActivity, uri)
+            ) {
+                throw SecurityException("Документ не принадлежит подключённому хранилищу")
+            }
+            val selectedTreeId = DocumentsContract.getTreeDocumentId(tree)
+            val requestedTreeId = DocumentsContract.getTreeDocumentId(uri)
+            if (requestedTreeId != selectedTreeId) {
+                throw SecurityException("Документ находится вне выбранной папки")
+            }
+            return uri
+        }
+
         private fun resolveStorageFile(path: String): File {
             if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
                 throw SecurityException("Сначала разрешите управление всеми файлами в настройках Android")
@@ -220,8 +242,8 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun listDirectory(documentUri: String): String {
             return try {
+                val doc = requireSelectedTreeDocument(documentUri)
                 val tree = selectedTreeUri ?: throw IllegalStateException("Сначала подключите папку")
-                val doc = Uri.parse(documentUri)
                 val documentId = DocumentsContract.getDocumentId(doc)
                 val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
                 val projection = arrayOf(
@@ -265,7 +287,7 @@ class MainActivity : Activity() {
             return try {
                 requireValidName(name)
                 val uri = DocumentsContract.createDocument(
-                    contentResolver, Uri.parse(parentUri),
+                    contentResolver, requireSelectedTreeDocument(parentUri),
                     DocumentsContract.Document.MIME_TYPE_DIR, name
                 ) ?: throw IllegalStateException("Провайдер не создал папку")
                 JSONObject().put("ok", true).put("uri", uri.toString()).toString()
@@ -276,7 +298,7 @@ class MainActivity : Activity() {
         fun rename(documentUri: String, newName: String): String {
             return try {
                 requireValidName(newName)
-                val uri = DocumentsContract.renameDocument(contentResolver, Uri.parse(documentUri), newName)
+                val uri = DocumentsContract.renameDocument(contentResolver, requireSelectedTreeDocument(documentUri), newName)
                     ?: throw IllegalStateException("Провайдер не поддерживает переименование")
                 JSONObject().put("ok", true).put("uri", uri.toString()).toString()
             } catch (e: Exception) { errorJson("RENAME_FAILED", e) }
@@ -285,7 +307,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun deleteDocument(documentUri: String): String {
             return try {
-                val deleted = DocumentsContract.deleteDocument(contentResolver, Uri.parse(documentUri))
+                val deleted = DocumentsContract.deleteDocument(contentResolver, requireSelectedTreeDocument(documentUri))
                 if (!deleted) throw IllegalStateException("Провайдер не удалил документ")
                 JSONObject().put("ok", true).toString()
             } catch (e: Exception) { errorJson("DELETE_FAILED", e) }
@@ -295,7 +317,7 @@ class MainActivity : Activity() {
         fun openDocument(documentUri: String, mimeType: String): String {
             return try {
                 val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(Uri.parse(documentUri), mimeType.ifBlank { "*/*" })
+                    setDataAndType(requireSelectedTreeDocument(documentUri), mimeType.ifBlank { "*/*" })
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 runOnUiThread {
@@ -310,7 +332,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun shareDocument(documentUri: String, mimeType: String): String {
             return try {
-                val uri = Uri.parse(documentUri)
+                val uri = requireSelectedTreeDocument(documentUri)
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = mimeType.ifBlank { "*/*" }
                     putExtra(Intent.EXTRA_STREAM, uri)
