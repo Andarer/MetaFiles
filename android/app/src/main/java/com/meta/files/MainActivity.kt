@@ -235,7 +235,7 @@ private fun MetaFilesNativeApp(
                             roots().forEachIndexed { index, root ->
                                 val total = root.totalSpace.coerceAtLeast(1L)
                                 val used = (total - root.freeSpace).coerceAtLeast(0L)
-                                Card(Modifier.weight(1f).heightIn(min = 92.dp), onClick = { pane.path = root.absolutePath; pane.selected = null }) {
+                                Card(onClick = { pane.path = root.absolutePath; pane.selected = null }, modifier = Modifier.weight(1f).heightIn(min = 92.dp)) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(if (index == 0) Icons.Default.PhoneAndroid else Icons.Default.SdStorage, null,
