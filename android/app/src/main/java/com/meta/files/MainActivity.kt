@@ -177,6 +177,28 @@ class MainActivity : Activity() {
         } catch (e: Exception) { errorJson("STORAGE_DELETE_FAILED", e) }
 
         @JavascriptInterface
+        fun copyStorageEntry(sourcePath: String, destinationDirectoryPath: String): String = try {
+            val source = resolveStorageFile(sourcePath)
+            val destination = resolveStorageFile(destinationDirectoryPath)
+            val result = com.meta.files.storage.StorageTransferEngine.copy(source, destination)
+            JSONObject().put("ok", true)
+                .put("path", result.destination.canonicalPath)
+                .put("bytesCopied", result.bytesCopied)
+                .put("operation", "copy").toString()
+        } catch (e: Exception) { errorJson("COPY_FAILED", e) }
+
+        @JavascriptInterface
+        fun moveStorageEntry(sourcePath: String, destinationDirectoryPath: String): String = try {
+            val source = resolveStorageFile(sourcePath)
+            val destination = resolveStorageFile(destinationDirectoryPath)
+            val result = com.meta.files.storage.StorageTransferEngine.move(source, destination)
+            JSONObject().put("ok", true)
+                .put("path", result.destination.canonicalPath)
+                .put("bytesCopied", result.bytesCopied)
+                .put("operation", "move").toString()
+        } catch (e: Exception) { errorJson("MOVE_FAILED", e) }
+
+        @JavascriptInterface
         fun openStorageFile(path: String): String = try {
             val file = resolveStorageFile(path)
             if (!file.isFile || !file.canRead()) throw SecurityException("Файл недоступен для чтения")
