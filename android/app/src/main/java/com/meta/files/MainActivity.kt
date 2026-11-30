@@ -49,7 +49,7 @@ private data class FsItem(val file: File) {
 private class BrowserPane(root: String) {
     var path by mutableStateOf(root)
     var items by mutableStateOf<List<FsItem>>(emptyList())
-    var selected by mutableStateOf<String?>(null)
+    val selected = mutableStateListOf<String>()
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
 }
@@ -111,25 +111,25 @@ private fun MetaFilesNativeApp(
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<String?>(null) }
     var appearance by remember { mutableStateOf("Светлая") }
+    var shell by remember { mutableStateOf("Dual Pane") }
     val pane = if (active == 0) left else right
     val other = if (active == 0) right else left
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(active, pane.path, refresh) {
-        pane.loading = true
-        pane.error = null
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val dir = File(pane.path).canonicalFile
-                require(dir.isDirectory) { "Папка недоступна" }
-                (dir.listFiles() ?: emptyArray()).sortedWith(
-                    compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })
-                ).map(::FsItem)
+    LaunchedEffect(left.path, right.path, refresh) {
+        listOf(left, right).forEach { it.loading = true; it.error = null }
+        withContext(Dispatchers.IO) {
+            listOf(left, right).forEach { target ->
+                val result = runCatching {
+                    val dir = File(target.path).canonicalFile
+                    require(dir.isDirectory) { "Папка недоступна" }
+                    (dir.listFiles() ?: emptyArray()).sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })).map(::FsItem)
+                }
+                result.onSuccess { target.items = it }.onFailure { target.error = it.message ?: "Не удалось прочитать папку" }
+                target.loading = false
             }
         }
-        result.onSuccess { pane.items = it }.onFailure { pane.error = it.message ?: "Не удалось прочитать папку" }
-        pane.loading = false
     }
 
     LaunchedEffect(message) {
@@ -171,14 +171,14 @@ private fun MetaFilesNativeApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+                        containerColor = MaterialTheme.colorScheme.surface,
                         titleContentColor = MaterialTheme.colorScheme.onSurface,
                         actionIconContentColor = MaterialTheme.colorScheme.onSurface
                     ),
                     title = {
                         Column {
                             Text("MetaFiles", fontWeight = FontWeight.Bold)
-                            Text("Dual Pane · Профессиональный режим", style = MaterialTheme.typography.labelSmall,
+                            Text(when (shell) { "Visual Cards" -> "Карточный обзор"; "Material Minimal" -> "Минималистичный режим"; else -> "Двухпанельный режим" }, style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
@@ -200,28 +200,30 @@ private fun MetaFilesNativeApp(
                     tonalElevation = 5.dp, shadowElevation = 8.dp) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 5.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        ActionItem(Icons.Default.ContentCopy, "Копировать", pane.selected != null) {
-                            val source = File(pane.selected!!)
+                        ActionItem(Icons.Default.ContentCopy, "Копировать", pane.selected.isNotEmpty()) {
+                            val sources = pane.selected.toList().map(::File)
                             val destination = File(other.path)
-                            scope.launch { runTransfer(source, destination, false,
-                                onDone = { message = "Скопировано: ${it.name}"; refresh++ },
-                                onError = { message = it }) }
-                            pane.selected = null
+                            scope.launch {
+                                sources.forEach { source -> runTransfer(source, destination, false,
+                                    onDone = { message = "Скопировано: ${it.name}"; refresh++ }, onError = { message = it }) }
+                                pane.selected.clear()
+                            }
                         }
-                        ActionItem(Icons.Default.DriveFileMove, "Переместить", pane.selected != null) {
-                            val source = File(pane.selected!!)
+                        ActionItem(Icons.Default.DriveFileMove, "Переместить", pane.selected.isNotEmpty()) {
+                            val sources = pane.selected.toList().map(::File)
                             val destination = File(other.path)
-                            scope.launch { runTransfer(source, destination, true,
-                                onDone = { message = "Перемещено: ${it.name}"; refresh++ },
-                                onError = { message = it }) }
-                            pane.selected = null
+                            scope.launch {
+                                sources.forEach { source -> runTransfer(source, destination, true,
+                                    onDone = { message = "Перемещено: ${it.name}"; refresh++ }, onError = { message = it }) }
+                                pane.selected.clear()
+                            }
                         }
-                        ActionItem(Icons.Default.SelectAll, "Снять выбор", pane.selected != null) {
-                            pane.selected = null
+                        ActionItem(Icons.Default.SelectAll, if (pane.selected.isEmpty()) "Выбрать всё" else "Снять выбор", true) {
+                            if (pane.selected.isEmpty()) pane.items.forEach { pane.selected.add(it.file.absolutePath) } else pane.selected.clear()
                         }
                         ActionItem(Icons.Default.Home, "Хранилища", true) {
                             pane.path = roots().firstOrNull()?.absolutePath ?: initialPath
-                            pane.selected = null
+                            pane.selected.clear()
                         }
                     }
                 }
@@ -247,7 +249,7 @@ private fun MetaFilesNativeApp(
                             roots().forEachIndexed { index, root ->
                                 val total = root.totalSpace.coerceAtLeast(1L)
                                 val used = (total - root.freeSpace).coerceAtLeast(0L)
-                                Card(onClick = { pane.path = root.absolutePath; pane.selected = null }, modifier = Modifier.weight(1f).heightIn(min = 92.dp)) {
+                                Card(onClick = { pane.path = root.absolutePath; pane.selected.clear() }, modifier = Modifier.weight(1f).heightIn(min = 92.dp)) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(if (index == 0) Icons.Default.PhoneAndroid else Icons.Default.SdStorage, null,
@@ -256,7 +258,7 @@ private fun MetaFilesNativeApp(
                                             Text(if (index == 0) "Внутренняя память" else "SD-карта", fontWeight = FontWeight.SemiBold,
                                                 style = MaterialTheme.typography.labelLarge, maxLines = 1)
                                         }
-                                        Text("\u0024{formatSize(used)} / \u0024{formatSize(total)}", style = MaterialTheme.typography.labelSmall,
+                                        Text("${formatSize(used)} / ${formatSize(total)}", style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         LinearProgressIndicator(progress = { used.toFloat() / total.toFloat() }, Modifier.fillMaxWidth())
                                     }
@@ -269,7 +271,7 @@ private fun MetaFilesNativeApp(
                                 "DCIM" to Icons.Default.Photo, "Movies" to Icons.Default.VideoLibrary).forEach { (folder, icon) ->
                                 val target = File(initialPath, folder)
                                 if (target.isDirectory) {
-                                    FilledTonalButton(onClick = { pane.path = target.absolutePath; pane.selected = null }) {
+                                    FilledTonalButton(onClick = { pane.path = target.absolutePath; pane.selected.clear() }) {
                                         Icon(icon, null); Spacer(Modifier.width(5.dp)); Text(folder)
                                     }
                                 }
@@ -277,79 +279,19 @@ private fun MetaFilesNativeApp(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaneTab("ЛЕВАЯ ПАНЕЛЬ", active == 0, Modifier.weight(1f)) { active = 0 }
-                    PaneTab("ПРАВАЯ ПАНЕЛЬ", active == 1, Modifier.weight(1f)) { active = 1 }
-                }
-                Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp), shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                        IconButton(onClick = {
-                            val parent = File(pane.path).parentFile
-                            if (parent != null) { pane.path = parent.absolutePath; pane.selected = null }
-                        }, enabled = File(pane.path).parent != null) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                    if (maxWidth >= 700.dp && shell == "Dual Pane") {
+                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PaneSurface(left, "ЛЕВАЯ", Modifier.weight(1f), active == 0, { active = 0 }, initialPath, shell)
+                            PaneSurface(right, "ПРАВАЯ", Modifier.weight(1f), active == 1, { active = 1 }, initialPath, shell)
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text(File(pane.path).name.ifBlank { "Внутренняя память" }, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(pane.path, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = { pane.path = initialPath; pane.selected = null }) {
-                            Icon(Icons.Default.Home, contentDescription = "Домой")
-                        }
-                    }
-                }
-                when {
-                    pane.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    pane.error != null -> EmptyState("Не удалось открыть папку", pane.error ?: "")
-                    pane.items.isEmpty() -> EmptyState("Папка пуста", "Здесь пока нет файлов")
-                    else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
-                        contentPadding = PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        items(pane.items, key = { it.file.absolutePath }) { item ->
-                            val chosen = pane.selected == item.file.absolutePath
-                            Surface(
-                                color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(10.dp),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp, if (chosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
-                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                                ),
-                                modifier = Modifier.fillMaxWidth().combinedClickable(
-                                    onClick = {
-                                        if (pane.selected != null) pane.selected = if (chosen) null else item.file.absolutePath
-                                        else if (item.isDirectory) pane.path = item.file.absolutePath
-                                        else {
-                                            runCatching {
-                                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", item.file)
-                                                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(item.file.extension.lowercase()) ?: "*/*"
-                                                val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                                                context.startActivity(intent)
-                                            }.onFailure {
-                                                if (it is ActivityNotFoundException) Toast.makeText(context, "Нет приложения для открытия этого файла", Toast.LENGTH_SHORT).show()
-                                                else Toast.makeText(context, it.message ?: "Не удалось открыть файл", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    },
-                                    onLongClick = { pane.selected = if (chosen) null else item.file.absolutePath }
-                                )
-                            ) {
-                                Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                                        Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
-                                            contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(11.dp).size(23.dp))
-                                    }
-                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                        Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1)
-                                        Text(if (item.isDirectory) "Папка" else "${formatSize(item.file.length())} · ${DateFormat.getDateInstance().format(Date(item.file.lastModified()))}",
-                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    if (chosen) Icon(Icons.Default.CheckCircle, contentDescription = "Выбрано", tint = MaterialTheme.colorScheme.primary)
-                                    else if (item.isDirectory) Icon(Icons.Default.ChevronRight, contentDescription = "Открыть")
-                                }
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PaneTab("ЛЕВАЯ · ${left.selected.size}", active == 0, Modifier.weight(1f)) { active = 0 }
+                                PaneTab("ПРАВАЯ · ${right.selected.size}", active == 1, Modifier.weight(1f)) { active = 1 }
                             }
+                            PaneSurface(pane, if (active == 0) "ЛЕВАЯ" else "ПРАВАЯ", Modifier.weight(1f), true, {}, initialPath, shell)
                         }
                     }
                 }
@@ -358,7 +300,15 @@ private fun MetaFilesNativeApp(
         if (pending == "settings") {
             AlertDialog(onDismissRequest = { pending = null }, title = { Text("Настройки интерфейса") },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Оболочка", fontWeight = FontWeight.SemiBold)
+                    Text("Оболочка интерфейса", fontWeight = FontWeight.SemiBold)
+                    listOf("Dual Pane", "Visual Cards", "Material Minimal").forEach { option ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = shell == option, onClick = { shell = option })
+                            Text(option, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                    Divider()
+                    Text("Тема", fontWeight = FontWeight.SemiBold)
                     listOf("Светлая", "Тёмная").forEach { option ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = appearance == option, onClick = { appearance = option })
@@ -368,11 +318,91 @@ private fun MetaFilesNativeApp(
                     Divider()
                     Text("Хранилища", fontWeight = FontWeight.SemiBold)
                     roots().forEach { root ->
-                        TextButton(onClick = { pane.path = root.absolutePath; pane.selected = null; pending = null }) {
+                        TextButton(onClick = { pane.path = root.absolutePath; pane.selected.clear(); pending = null }) {
                             Icon(Icons.Default.Storage, null); Spacer(Modifier.width(8.dp)); Text(root.name.ifBlank { "Внутренняя память" })
                         }
                     }
                 } }, confirmButton = { TextButton(onClick = { pending = null }) { Text("Готово") } })
+        }
+    }
+}
+
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PaneSurface(
+    pane: BrowserPane,
+    label: String,
+    modifier: Modifier = Modifier,
+    active: Boolean,
+    onActivate: () -> Unit,
+    initialPath: String,
+    shell: String
+) {
+    val context = LocalContext.current
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp)).padding(7.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.width(8.dp))
+            Text(pane.selected.size.toString() + " выбрано", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onActivate) { Icon(Icons.Default.CenterFocusStrong, contentDescription = "Активировать панель") }
+            IconButton(onClick = { pane.path = initialPath; pane.selected.clear() }) { Icon(Icons.Default.Home, contentDescription = "Домой") }
+        }
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                IconButton(onClick = { File(pane.path).parentFile?.let { pane.path = it.absolutePath; pane.selected.clear() } },
+                    enabled = File(pane.path).parent != null) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                Text(File(pane.path).name.ifBlank { "Внутренняя память" }, Modifier.weight(1f), maxLines = 1,
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        when {
+            pane.loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            pane.error != null -> EmptyState("Ошибка", pane.error ?: "")
+            pane.items.isEmpty() -> EmptyState("Папка пуста", "Нет файлов для отображения")
+            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(if (shell == "Material Minimal") 2.dp else 5.dp)) {
+                items(pane.items, key = { it.file.absolutePath }) { item ->
+                    val chosen = pane.selected.contains(item.file.absolutePath)
+                    Surface(
+                        color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(if (shell == "Visual Cards") 14.dp else 9.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp,
+                            if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth().combinedClickable(
+                            onClick = {
+                                if (pane.selected.isNotEmpty()) {
+                                    if (chosen) pane.selected.remove(item.file.absolutePath) else pane.selected.add(item.file.absolutePath)
+                                } else if (item.isDirectory) pane.path = item.file.absolutePath
+                                else runCatching {
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", item.file)
+                                    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(item.file.extension.lowercase()) ?: "*/*"
+                                    context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    })
+                                }.onFailure { Toast.makeText(context, it.message ?: "Не удалось открыть файл", Toast.LENGTH_SHORT).show() }
+                            },
+                            onLongClick = { if (chosen) pane.selected.remove(item.file.absolutePath) else pane.selected.add(item.file.absolutePath) }
+                        )
+                    ) {
+                        Row(Modifier.padding(horizontal = 9.dp, vertical = if (shell == "Material Minimal") 5.dp else 9.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null,
+                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
+                            Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                Text(item.name, maxLines = 1, fontWeight = FontWeight.Medium,
+                                    style = if (shell == "Material Minimal") MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+                                Text(if (item.isDirectory) "Папка" else formatSize(item.file.length()),
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (chosen) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                            else if (item.isDirectory) Icon(Icons.Default.ChevronRight, null)
+                        }
+                    }
+                }
+            }
         }
     }
 }
