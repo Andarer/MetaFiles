@@ -84,3 +84,8 @@ MetaFiles — локальный файловый менеджер для Androi
 ### UI/UX concept
 - [Полная интерактивная концепция экранов MetaFiles](prototype/metafiles-concept-v1.html)
 - [Roadmap](docs/ROADMAP.md) · [Implementation checklist](docs/CHECKLIST.md)
+
+
+### Визуальная библиотека
+- [Интерактивная концепция и галерея экранов](prototype/metafiles-concept-v1.html)
+- [Отдельные SVG-эскизы экранов](prototype/screens/)
