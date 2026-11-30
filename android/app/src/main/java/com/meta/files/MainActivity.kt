@@ -1,434 +1,318 @@
 package com.meta.files
 
-import android.app.Activity
-import android.os.Environment
-import android.os.Build
-import android.os.StatFs
-import android.provider.Settings
-import android.webkit.MimeTypeMap
-import androidx.core.content.FileProvider
-import java.io.File
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.provider.DocumentsContract
-import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.webkit.WebViewAssetLoader
-import org.json.JSONArray
-import org.json.JSONObject
+import android.os.Environment
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.meta.files.storage.StorageTransferEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
 
-class MainActivity : Activity() {
-    private lateinit var webView: WebView
-    private val pickFolderRequest = 4101
-    private var selectedTreeUri: Uri? = null
+private data class FsItem(val file: File) {
+    val isDirectory get() = file.isDirectory
+    val name get() = file.name.ifBlank { file.absolutePath }
+}
+
+private class BrowserPane(root: String) {
+    var path by mutableStateOf(root)
+    var items by mutableStateOf<List<FsItem>>(emptyList())
+    var selected by mutableStateOf<String?>(null)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+}
+
+class MainActivity : ComponentActivity() {
+    private fun roots(): List<File> {
+        val result = linkedMapOf<String, File>()
+        val primary = Environment.getExternalStorageDirectory().canonicalFile
+        result[primary.path] = primary
+        getExternalFilesDirs(null).filterNotNull().forEach { dir ->
+            val marker = File.separator + "Android" + File.separator + "data" + File.separator
+            val raw = dir.absolutePath.substringBefore(marker)
+            runCatching { File(raw).canonicalFile }.getOrNull()?.takeIf { it.exists() }?.let { result[it.path] = it }
+        }
+        return result.values.toList()
+    }
+
+    private fun hasStorageAccess(): Boolean =
+        Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+
+    private fun requestStorageAccess() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            }.onFailure {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        selectedTreeUri = getPreferences(MODE_PRIVATE).getString(PREF_TREE_URI, null)?.let(Uri::parse)
-
-        val assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
-            .build()
-
-        webView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.allowFileAccessFromFileURLs = false
-            settings.allowUniversalAccessFromFileURLs = false
-            webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView,
-                    request: WebResourceRequest
-                ): android.webkit.WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
-                }
-
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    return request.url.host != ASSET_HOST
-                }
-            }
-            webChromeClient = WebChromeClient()
-            addJavascriptInterface(NativeBridge(), "MetaFilesNative")
-        }
-        setContentView(webView)
-        webView.loadUrl(ASSET_URL)
-    }
-
-    inner class NativeBridge {
-        @JavascriptInterface
-        fun getStorageInfo(): String { return try {
-            val access=Build.VERSION.SDK_INT<30 || Environment.isExternalStorageManager()
-            val volumes=JSONArray();val seen=HashSet<String>();val primary=Environment.getExternalStorageDirectory()
-            val candidates=ArrayList<Pair<File,Boolean>>();candidates.add(Pair(primary,false))
-            getExternalFilesDirs(null).filterNotNull().forEach{d->val root=File(d.absolutePath.substringBefore("/Android/data/"));if(root.exists()&&root.absolutePath!=primary.absolutePath)candidates.add(Pair(root,true))}
-            candidates.forEach{(root,removable)->if(root.exists()&&seen.add(root.absolutePath)){val st=StatFs(root.absolutePath);volumes.put(JSONObject().put("name",if(removable)"SD-карта" else "Внутренняя память").put("path",root.canonicalPath).put("removable",removable).put("total",st.totalBytes).put("free",st.availableBytes))}}
-            JSONObject().put("ok",true).put("hasAccess",access).put("volumes",volumes).toString()
-        }catch(e:Exception){errorJson("STORAGE_INFO_FAILED",e)} }
-        @JavascriptInterface fun requestAllFilesAccess(){runOnUiThread{if(Build.VERSION.SDK_INT>=30&&!Environment.isExternalStorageManager())startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,Uri.parse("package:"+packageName)))}}
-        private fun storageRoots(): List<File> {
-            val roots = LinkedHashMap<String, File>()
-            val primary = Environment.getExternalStorageDirectory().canonicalFile
-            roots[primary.path] = primary
-            getExternalFilesDirs(null).filterNotNull().forEach { dir ->
-                val marker = File.separator + "Android" + File.separator + "data" + File.separator
-                val raw = dir.absolutePath.substringBefore(marker)
-                try {
-                    val root = File(raw).canonicalFile
-                    if (root.exists()) roots[root.path] = root
-                } catch (_: Exception) { }
-            }
-            return roots.values.toList()
-        }
-
-        /**
-         * Accept only document URIs granted through the folder tree selected by the user.
-         * A content:// URI from another provider/tree must never be trusted just because
-         * it was passed through the JavaScript bridge.
-         */
-        private fun requireSelectedTreeDocument(uriString: String): Uri {
-            val tree = selectedTreeUri
-                ?: throw IllegalStateException("Сначала подключите папку")
-            val uri = Uri.parse(uriString)
-            if (uri.scheme != "content" || uri.authority != tree.authority ||
-                !DocumentsContract.isDocumentUri(this@MainActivity, uri)
-            ) {
-                throw SecurityException("Документ не принадлежит подключённому хранилищу")
-            }
-            val selectedTreeId = DocumentsContract.getTreeDocumentId(tree)
-            val requestedTreeId = DocumentsContract.getTreeDocumentId(uri)
-            if (requestedTreeId != selectedTreeId) {
-                throw SecurityException("Документ находится вне выбранной папки")
-            }
-            return uri
-        }
-
-        private fun resolveStorageFile(path: String): File {
-            if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
-                throw SecurityException("Сначала разрешите управление всеми файлами в настройках Android")
-            }
-            val file = File(path).canonicalFile
-            val allowed = storageRoots().any { root ->
-                file.path == root.path || file.path.startsWith(root.path + File.separator)
-            }
-            if (!allowed) throw SecurityException("Путь находится вне доступного общего хранилища")
-            return file
-        }
-
-        @JavascriptInterface
-        fun listStoragePath(path: String): String = try {
-            val folder = resolveStorageFile(path)
-            if (!folder.isDirectory) throw IllegalArgumentException("Это не папка")
-            val entries = folder.listFiles() ?: throw SecurityException("Android не разрешил прочитать эту папку")
-            val items = JSONArray()
-            entries.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })).forEach { file ->
-                val ext = file.extension.lowercase()
-                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: ""
-                items.put(JSONObject()
-                    .put("name", file.name)
-                    .put("path", file.canonicalPath)
-                    .put("dir", file.isDirectory)
-                    .put("size", if (file.isFile) file.length() else 0L)
-                    .put("modified", file.lastModified())
-                    .put("mime", mime)
-                    .put("hidden", file.isHidden)
-                    .put("readable", file.canRead())
-                    .put("writable", file.canWrite()))
-            }
-            JSONObject().put("ok", true).put("path", folder.path)
-                .put("parent", folder.parent ?: "").put("items", items).toString()
-        } catch (e: Exception) { errorJson("STORAGE_LIST_FAILED", e) }
-
-        @JavascriptInterface
-        fun createStorageDirectory(parentPath: String, name: String): String = try {
-            requireValidName(name)
-            val parent = resolveStorageFile(parentPath)
-            if (!parent.isDirectory || !parent.canWrite()) throw SecurityException("Нет права записи в эту папку")
-            val created = File(parent, name)
-            if (created.exists() || !created.mkdir()) throw IllegalStateException("Не удалось создать папку")
-            JSONObject().put("ok", true).put("path", created.canonicalPath).toString()
-        } catch (e: Exception) { errorJson("STORAGE_CREATE_FAILED", e) }
-
-        @JavascriptInterface
-        fun renameStorageEntry(path: String, newName: String): String = try {
-            requireValidName(newName)
-            val source = resolveStorageFile(path)
-            val parent = source.parentFile ?: throw SecurityException("Нельзя переименовать корень накопителя")
-            val target = File(parent, newName)
-            if (!source.exists() || !source.canWrite() || !parent.canWrite()) throw SecurityException("Нет права на изменение")
-            if (target.exists()) throw IllegalStateException("Элемент с таким именем уже существует")
-            if (!source.renameTo(target)) throw IllegalStateException("Android не выполнил переименование")
-            JSONObject().put("ok", true).put("path", target.canonicalPath).toString()
-        } catch (e: Exception) { errorJson("STORAGE_RENAME_FAILED", e) }
-
-        @JavascriptInterface
-        fun deleteStorageEntry(path: String): String = try {
-            val target = resolveStorageFile(path)
-            if (storageRoots().any { it.path == target.path }) throw SecurityException("Нельзя удалить корень накопителя")
-            if (!target.exists() || !target.canWrite() || target.parentFile?.canWrite() != true) throw SecurityException("Нет права на удаление")
-            if (!target.deleteRecursively()) throw IllegalStateException("Не удалось удалить элемент")
-            JSONObject().put("ok", true).toString()
-        } catch (e: Exception) { errorJson("STORAGE_DELETE_FAILED", e) }
-
-        @JavascriptInterface
-        fun copyStorageEntry(sourcePath: String, destinationDirectoryPath: String): String = try {
-            val source = resolveStorageFile(sourcePath)
-            val destination = resolveStorageFile(destinationDirectoryPath)
-            val result = com.meta.files.storage.StorageTransferEngine.copy(source, destination)
-            JSONObject().put("ok", true)
-                .put("path", result.destination.canonicalPath)
-                .put("bytesCopied", result.bytesCopied)
-                .put("operation", "copy").toString()
-        } catch (e: Exception) { errorJson("COPY_FAILED", e) }
-
-        @JavascriptInterface
-        fun moveStorageEntry(sourcePath: String, destinationDirectoryPath: String): String = try {
-            val source = resolveStorageFile(sourcePath)
-            val destination = resolveStorageFile(destinationDirectoryPath)
-            val result = com.meta.files.storage.StorageTransferEngine.move(source, destination)
-            JSONObject().put("ok", true)
-                .put("path", result.destination.canonicalPath)
-                .put("bytesCopied", result.bytesCopied)
-                .put("operation", "move").toString()
-        } catch (e: Exception) { errorJson("MOVE_FAILED", e) }
-
-        @JavascriptInterface
-        fun openStorageFile(path: String): String = try {
-            val file = resolveStorageFile(path)
-            if (!file.isFile || !file.canRead()) throw SecurityException("Файл недоступен для чтения")
-            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
-            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.provider", file)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, mime)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            runOnUiThread {
-                try { startActivity(intent) }
-                catch (_: ActivityNotFoundException) {
-                    webView.evaluateJavascript("window.nativeToast('Не найдено приложение для открытия этого типа файла')", null)
-                }
-            }
-            JSONObject().put("ok", true).toString()
-        } catch (e: Exception) { errorJson("STORAGE_OPEN_FAILED", e) }
-
-        @JavascriptInterface
-        fun shareStorageFile(path: String): String = try {
-            val file = resolveStorageFile(path)
-            if (!file.isFile || !file.canRead()) throw SecurityException("Файл недоступен для чтения")
-            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
-            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.provider", file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = mime
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            runOnUiThread { startActivity(Intent.createChooser(intent, "Поделиться файлом")) }
-            JSONObject().put("ok", true).toString()
-        } catch (e: Exception) { errorJson("STORAGE_SHARE_FAILED", e) }
-        @JavascriptInterface
-        fun getLastFolder(): String {
-            val tree = selectedTreeUri
-                ?: return JSONObject().put("ok", true).put("uri", "").put("name", "").toString()
-            return try {
-                val rootId = DocumentsContract.getTreeDocumentId(tree)
-                val rootDoc = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
-                JSONObject()
-                    .put("ok", true)
-                    .put("uri", rootDoc.toString())
-                    .put("name", queryDisplayName(rootDoc) ?: rootId.substringAfterLast(':').ifBlank { "Хранилище" })
-                    .toString()
-            } catch (e: Exception) {
-                errorJson("RESTORE_FAILED", e)
-            }
-        }
-
-        @JavascriptInterface
-        fun pickFolder() {
-            runOnUiThread {
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                    addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-                }
-                @Suppress("DEPRECATION")
-                startActivityForResult(intent, pickFolderRequest)
-            }
-        }
-
-        @JavascriptInterface
-        fun listDirectory(documentUri: String): String {
-            return try {
-                val doc = requireSelectedTreeDocument(documentUri)
-                val tree = selectedTreeUri ?: throw IllegalStateException("Сначала подключите папку")
-                val documentId = DocumentsContract.getDocumentId(doc)
-                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
-                val projection = arrayOf(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    DocumentsContract.Document.COLUMN_MIME_TYPE,
-                    DocumentsContract.Document.COLUMN_SIZE,
-                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
-                )
-                val items = JSONArray()
-                contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                    val modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                    while (cursor.moveToNext()) {
-                        val id = cursor.getString(idCol)
-                        val name = cursor.getString(nameCol) ?: "Без названия"
-                        val mime = cursor.getString(mimeCol) ?: ""
-                        val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
-                        val itemUri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                        val item = JSONObject()
-                            .put("name", name)
-                            .put("dir", isDir)
-                            .put("uri", itemUri.toString())
-                            .put("mime", mime)
-                        if (sizeCol >= 0 && !cursor.isNull(sizeCol)) item.put("sizeBytes", cursor.getLong(sizeCol))
-                        if (modifiedCol >= 0 && !cursor.isNull(modifiedCol)) item.put("modified", cursor.getLong(modifiedCol))
-                        items.put(item)
-                    }
-                } ?: throw IllegalStateException("Хранилище не вернуло список файлов")
-                JSONObject().put("ok", true).put("items", items).toString()
-            } catch (e: Exception) {
-                errorJson("LIST_FAILED", e)
-            }
-        }
-
-        @JavascriptInterface
-        fun createDirectory(parentUri: String, name: String): String {
-            return try {
-                requireValidName(name)
-                val uri = DocumentsContract.createDocument(
-                    contentResolver, requireSelectedTreeDocument(parentUri),
-                    DocumentsContract.Document.MIME_TYPE_DIR, name
-                ) ?: throw IllegalStateException("Провайдер не создал папку")
-                JSONObject().put("ok", true).put("uri", uri.toString()).toString()
-            } catch (e: Exception) { errorJson("CREATE_FAILED", e) }
-        }
-
-        @JavascriptInterface
-        fun rename(documentUri: String, newName: String): String {
-            return try {
-                requireValidName(newName)
-                val uri = DocumentsContract.renameDocument(contentResolver, requireSelectedTreeDocument(documentUri), newName)
-                    ?: throw IllegalStateException("Провайдер не поддерживает переименование")
-                JSONObject().put("ok", true).put("uri", uri.toString()).toString()
-            } catch (e: Exception) { errorJson("RENAME_FAILED", e) }
-        }
-
-        @JavascriptInterface
-        fun deleteDocument(documentUri: String): String {
-            return try {
-                val deleted = DocumentsContract.deleteDocument(contentResolver, requireSelectedTreeDocument(documentUri))
-                if (!deleted) throw IllegalStateException("Провайдер не удалил документ")
-                JSONObject().put("ok", true).toString()
-            } catch (e: Exception) { errorJson("DELETE_FAILED", e) }
-        }
-
-        @JavascriptInterface
-        fun openDocument(documentUri: String, mimeType: String): String {
-            return try {
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(requireSelectedTreeDocument(documentUri), mimeType.ifBlank { "*/*" })
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                runOnUiThread {
-                    try { startActivity(intent) }
-                    catch (_: ActivityNotFoundException) {
-                        webView.evaluateJavascript("window.nativeToast('Не найдено приложение для открытия файла')", null)
-                    }
-                }
-                JSONObject().put("ok", true).toString()
-            } catch (e: Exception) { errorJson("OPEN_FAILED", e) }
-        }
-        @JavascriptInterface
-        fun shareDocument(documentUri: String, mimeType: String): String {
-            return try {
-                val uri = requireSelectedTreeDocument(documentUri)
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = mimeType.ifBlank { "*/*" }
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                runOnUiThread {
-                    startActivity(Intent.createChooser(intent, "Поделиться файлом"))
-                }
-                JSONObject().put("ok", true).toString()
-            } catch (e: Exception) { errorJson("SHARE_FAILED", e) }
-        }
-
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == pickFolderRequest && resultCode == RESULT_OK) {
-            val tree = data?.data ?: return
-            val flags = data.flags and (
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val initial = roots().firstOrNull()?.absolutePath ?: Environment.getExternalStorageDirectory().absolutePath
+        setContent {
+            MetaFilesNativeApp(
+                initialPath = initial,
+                hasAccess = { hasStorageAccess() },
+                requestAccess = { requestStorageAccess() },
+                roots = { roots() }
             )
-            try {
-                contentResolver.takePersistableUriPermission(tree, flags)
-                selectedTreeUri = tree
-                getPreferences(MODE_PRIVATE).edit().putString(PREF_TREE_URI, tree.toString()).apply()
-                val rootId = DocumentsContract.getTreeDocumentId(tree)
-                val rootDoc = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
-                val name = queryDisplayName(rootDoc) ?: rootId.substringAfterLast(':').ifBlank { "Хранилище" }
-                val js = "window.onFolderSelected(${JSONObject.quote(rootDoc.toString())}, ${JSONObject.quote(name)});"
-                webView.post { webView.evaluateJavascript(js, null) }
-            } catch (e: Exception) {
-                val js = "window.onNativeError(${JSONObject.quote("Не удалось сохранить доступ: " + (e.message ?: "ошибка"))});"
-                webView.post { webView.evaluateJavascript(js, null) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun MetaFilesNativeApp(
+    initialPath: String,
+    hasAccess: () -> Boolean,
+    requestAccess: () -> Unit,
+    roots: () -> List<File>
+) {
+    val left = remember { BrowserPane(initialPath) }
+    val right = remember { BrowserPane(initialPath) }
+    var active by remember { mutableIntStateOf(0) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<String?>(null) }
+    val pane = if (active == 0) left else right
+    val other = if (active == 0) right else left
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(active, pane.path, refresh) {
+        pane.loading = true
+        pane.error = null
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(pane.path).canonicalFile
+                require(dir.isDirectory) { "Папка недоступна" }
+                (dir.listFiles() ?: emptyArray()).sortedWith(
+                    compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })
+                ).map(::FsItem)
             }
         }
+        result.onSuccess { pane.items = it }.onFailure { pane.error = it.message ?: "Не удалось прочитать папку" }
+        pane.loading = false
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (::webView.isInitialized) {
-            webView.post { webView.evaluateJavascript("if(window.page==='devices' || document.getElementById('devicesScreen')?.style.display==='block'){window.loadDevices && window.loadDevices()}", null) }
+    LaunchedEffect(message) {
+        message?.let { snackbar.showSnackbar(it); message = null }
+    }
+
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF176B55),
+        secondary = androidx.compose.ui.graphics.Color(0xFF52665D),
+        surface = androidx.compose.ui.graphics.Color(0xFFF8FAF8),
+        background = androidx.compose.ui.graphics.Color(0xFFF3F6F3)
+    )) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("MetaFiles", fontWeight = FontWeight.Bold)
+                            Text("Файловый менеджер", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { active = 1 - active }) {
+                            Icon(Icons.Default.SwapHoriz, contentDescription = "Сменить панель")
+                        }
+                        IconButton(onClick = { refresh++ }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Обновить")
+                        }
+                        IconButton(onClick = { pending = "storage" }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Меню")
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                Surface(tonalElevation = 3.dp) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        ActionItem(Icons.Default.ContentCopy, "Копировать", pane.selected != null) {
+                            val source = File(pane.selected!!)
+                            val destination = File(other.path)
+                            runTransfer(source, destination, false,
+                                onDone = { message = "Скопировано: ${it.name}"; refresh++ },
+                                onError = { message = it })
+                            pane.selected = null
+                        }
+                        ActionItem(Icons.Default.DriveFileMove, "Переместить", pane.selected != null) {
+                            val source = File(pane.selected!!)
+                            val destination = File(other.path)
+                            runTransfer(source, destination, true,
+                                onDone = { message = "Перемещено: ${it.name}"; refresh++ },
+                                onError = { message = it })
+                            pane.selected = null
+                        }
+                        ActionItem(Icons.Default.SelectAll, "Снять выбор", pane.selected != null) {
+                            pane.selected = null
+                        }
+                        ActionItem(Icons.Default.Home, "Хранилища", true) {
+                            pane.path = roots().firstOrNull()?.absolutePath ?: initialPath
+                            pane.selected = null
+                        }
+                    }
+                }
+            }
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (!hasAccess()) {
+                    Card(Modifier.fillMaxWidth().padding(12.dp), colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Нужен доступ к файлам", fontWeight = FontWeight.Bold)
+                            Text("Разреши MetaFiles доступ к общему хранилищу в настройках Android.")
+                            Button(onClick = requestAccess, modifier = Modifier.fillMaxWidth()) {
+                                Text("Открыть настройки доступа")
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaneTab("Панель 1", active == 0, Modifier.weight(1f)) { active = 0 }
+                    PaneTab("Панель 2", active == 1, Modifier.weight(1f)) { active = 1 }
+                }
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp), shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        IconButton(onClick = {
+                            val parent = File(pane.path).parentFile
+                            if (parent != null) { pane.path = parent.absolutePath; pane.selected = null }
+                        }, enabled = File(pane.path).parent != null) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(File(pane.path).name.ifBlank { "Внутренняя память" }, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(pane.path, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { pane.path = initialPath; pane.selected = null }) {
+                            Icon(Icons.Default.Home, contentDescription = "Домой")
+                        }
+                    }
+                }
+                when {
+                    pane.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    pane.error != null -> EmptyState("Не удалось открыть папку", pane.error ?: "")
+                    pane.items.isEmpty() -> EmptyState("Папка пуста", "Здесь пока нет файлов")
+                    else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        items(pane.items, key = { it.file.absolutePath }) { item ->
+                            val chosen = pane.selected == item.file.absolutePath
+                            Surface(
+                                color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(13.dp),
+                                modifier = Modifier.fillMaxWidth().combinedClickable(
+                                    onClick = {
+                                        if (pane.selected != null) pane.selected = if (chosen) null else item.file.absolutePath
+                                        else if (item.isDirectory) pane.path = item.file.absolutePath
+                                        else message = "Выбран файл: ${item.name}"
+                                    },
+                                    onLongClick = { pane.selected = if (chosen) null else item.file.absolutePath }
+                                )
+                            ) {
+                                Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                        Icon(if (item.isDirectory) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
+                                            contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(11.dp).size(23.dp))
+                                    }
+                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1)
+                                        Text(if (item.isDirectory) "Папка" else "${formatSize(item.file.length())} · ${DateFormat.getDateInstance().format(Date(item.file.lastModified()))}",
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (chosen) Icon(Icons.Default.CheckCircle, contentDescription = "Выбрано", tint = MaterialTheme.colorScheme.primary)
+                                    else if (item.isDirectory) Icon(Icons.Default.ChevronRight, contentDescription = "Открыть")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (pending == "storage") {
+            AlertDialog(onDismissRequest = { pending = null }, title = { Text("Хранилища") },
+                text = { Column { roots().forEach { root ->
+                    TextButton(onClick = { pane.path = root.absolutePath; pane.selected = null; pending = null }) {
+                        Icon(Icons.Default.Storage, null); Spacer(Modifier.width(8.dp)); Text(root.name.ifBlank { "Внутренняя память" })
+                    }
+                } } }, confirmButton = { TextButton(onClick = { pending = null }) { Text("Закрыть") } })
         }
     }
+}
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        webView.evaluateJavascript(
-            "window.handleAndroidBack && window.handleAndroidBack()",
-            null
-        )
+@Composable
+private fun PaneTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = modifier, colors = ButtonDefaults.filledTonalButtonColors(
+        containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+        Text(label)
     }
+}
 
-    private fun queryDisplayName(uri: Uri): String? {
-        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        return contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
+@Composable
+private fun ActionItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 5.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = label)
+            Text(label, fontSize = 10.sp, maxLines = 1)
         }
     }
+}
 
-    private fun requireValidName(name: String) {
-        require(name.isNotBlank()) { "Имя не должно быть пустым" }
-        require(name != "." && name != ".." && !name.contains('/') && !name.contains('\\')) {
-            "Недопустимое имя"
+@Composable
+private fun EmptyState(title: String, detail: String) {
+    Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(44.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
 
-    private fun errorJson(code: String, e: Exception): String =
-        JSONObject().put("ok", false).put("errorCode", code)
-            .put("message", e.message ?: "Неизвестная ошибка").toString()
+private fun runTransfer(source: File, destination: File, move: Boolean, onDone: (File) -> Unit, onError: (String) -> Unit) {
+    // File work is moved off the UI thread by the Compose caller's coroutine scope in the next operation slice.
+    runCatching {
+        if (move) StorageTransferEngine.move(source, destination) else StorageTransferEngine.copy(source, destination)
+    }.onSuccess { onDone(it.destination) }.onFailure { onError(it.message ?: "Операция не выполнена") }
+}
 
-    companion object {
-        private const val PREF_TREE_URI = "tree_uri"
-        private const val ASSET_HOST = "appassets.androidplatform.net"
-        private const val ASSET_URL = "https://appassets.androidplatform.net/assets/index.html"
-    }
+private fun formatSize(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes Б"
+    bytes < 1024 * 1024 -> "${bytes / 1024} КБ"
+    bytes < 1024L * 1024 * 1024 -> "${bytes / (1024 * 1024)} МБ"
+    else -> "${bytes / (1024L * 1024 * 1024)} ГБ"
 }
