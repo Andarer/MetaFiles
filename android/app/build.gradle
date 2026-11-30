@@ -11,8 +11,8 @@ android {
         applicationId 'com.meta.files.preview'
         minSdk 21
         targetSdk 30
-        versionCode 11
-        versionName '0.8.0-native-preview'
+        versionCode 12
+        versionName '1.0.0-concept-preview'
     }
 
     buildFeatures {
