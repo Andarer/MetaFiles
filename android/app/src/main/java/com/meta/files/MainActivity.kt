@@ -10,6 +10,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -133,22 +135,22 @@ private fun MetaFilesNativeApp(
         message?.let { snackbar.showSnackbar(it); message = null }
     }
 
-    val metaColors = darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFFB69CFF),
-        onPrimary = androidx.compose.ui.graphics.Color(0xFF21133F),
-        secondary = androidx.compose.ui.graphics.Color(0xFF55C7E8),
-        onSecondary = androidx.compose.ui.graphics.Color(0xFF06212B),
-        background = androidx.compose.ui.graphics.Color(0xFF080D18),
-        onBackground = androidx.compose.ui.graphics.Color(0xFFE8EAF2),
-        surface = androidx.compose.ui.graphics.Color(0xFF111827),
-        onSurface = androidx.compose.ui.graphics.Color(0xFFE8EAF2),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF202A3B),
-        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAAB4C5),
-        primaryContainer = androidx.compose.ui.graphics.Color(0xFF33265A),
-        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFE7DEFF),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF173A4B),
-        onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFD4F3FF),
-        outline = androidx.compose.ui.graphics.Color(0xFF3A465B)
+    val metaColors = lightColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF087F5B),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+        secondary = androidx.compose.ui.graphics.Color(0xFF2A9D78),
+        onSecondary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+        background = androidx.compose.ui.graphics.Color(0xFFF4F6F5),
+        onBackground = androidx.compose.ui.graphics.Color(0xFF17221E),
+        surface = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+        onSurface = androidx.compose.ui.graphics.Color(0xFF17221E),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFE8EFEB),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF65736C),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFFD8F1E5),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF064B35),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFFDDF2EA),
+        onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFF174D3A),
+        outline = androidx.compose.ui.graphics.Color(0xFFD5DED9)
     )
     MaterialTheme(colorScheme = metaColors) {
         Scaffold(
@@ -157,7 +159,7 @@ private fun MetaFilesNativeApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = androidx.compose.ui.graphics.Color(0xFF0D1422),
+                        containerColor = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
                         titleContentColor = MaterialTheme.colorScheme.onSurface,
                         actionIconContentColor = MaterialTheme.colorScheme.onSurface
                     ),
@@ -182,7 +184,7 @@ private fun MetaFilesNativeApp(
                 )
             },
             bottomBar = {
-                Surface(color = androidx.compose.ui.graphics.Color(0xFF111827),
+                Surface(color = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
                     tonalElevation = 5.dp, shadowElevation = 8.dp) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 5.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -222,6 +224,43 @@ private fun MetaFilesNativeApp(
                             Text("Разреши MetaFiles доступ к общему хранилищу в настройках Android.")
                             Button(onClick = requestAccess, modifier = Modifier.fillMaxWidth()) {
                                 Text("Открыть настройки доступа")
+                            }
+                        }
+                    }
+                }
+                if (pane.path == initialPath) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Хранилища", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            roots().forEachIndexed { index, root ->
+                                val total = root.totalSpace.coerceAtLeast(1L)
+                                val used = (total - root.freeSpace).coerceAtLeast(0L)
+                                Card(Modifier.weight(1f).heightIn(min = 92.dp), onClick = { pane.path = root.absolutePath; pane.selected = null }) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(if (index == 0) Icons.Default.PhoneAndroid else Icons.Default.SdStorage, null,
+                                                tint = MaterialTheme.colorScheme.primary)
+                                            Spacer(Modifier.width(7.dp))
+                                            Text(if (index == 0) "Внутренняя память" else "SD-карта", fontWeight = FontWeight.SemiBold,
+                                                style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                        }
+                                        Text("\u0024{formatSize(used)} / \u0024{formatSize(total)}", style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        LinearProgressIndicator(progress = { used.toFloat() / total.toFloat() }, Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                        }
+                        Text("Быстрый доступ", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Download" to Icons.Default.Download, "Documents" to Icons.Default.Description,
+                                "DCIM" to Icons.Default.Photo, "Movies" to Icons.Default.VideoLibrary).forEach { (folder, icon) ->
+                                val target = File(initialPath, folder)
+                                if (target.isDirectory) {
+                                    FilledTonalButton(onClick = { pane.path = target.absolutePath; pane.selected = null }) {
+                                        Icon(icon, null); Spacer(Modifier.width(5.dp)); Text(folder)
+                                    }
+                                }
                             }
                         }
                     }
