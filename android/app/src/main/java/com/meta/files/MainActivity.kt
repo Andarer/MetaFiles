@@ -495,6 +495,29 @@ private fun MetaFilesNativeApp(
 }
 
 @Composable
+private fun CollectionScreen(title: String, paths: List<String>, onOpen: (String) -> Unit, onRemove: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (paths.isEmpty()) EmptyState("Пока пусто", "Добавляй файлы в избранное или открывай их, чтобы увидеть здесь")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            items(paths, key = { it }) { path ->
+                val file = File(path)
+                Card(onClick = { onOpen(path) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (file.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(file.name.ifBlank { path }, maxLines = 1, fontWeight = FontWeight.Medium)
+                            Text(path, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { onRemove(path) }) { Icon(Icons.Default.Close, contentDescription = "Убрать") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DrawerBrand(design: String) {
     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("M", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
