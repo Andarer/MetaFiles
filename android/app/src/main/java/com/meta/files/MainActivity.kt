@@ -209,20 +209,21 @@ private fun MetaFilesNativeApp(
                                 pane.selected.clear()
                             }
                         }
-                        ActionItem(Icons.Default.DriveFileMove, "Переместить", pane.selected != null) {
-                            val source = File(pane.selected!!)
+                        ActionItem(Icons.Default.DriveFileMove, "Переместить", pane.selected.isNotEmpty()) {
+                            val sources = pane.selected.toList().map(::File)
                             val destination = File(other.path)
-                            scope.launch { runTransfer(source, destination, true,
-                                onDone = { message = "Перемещено: ${it.name}"; refresh++ },
-                                onError = { message = it }) }
-                            pane.selected = null
+                            scope.launch {
+                                sources.forEach { source -> runTransfer(source, destination, true,
+                                    onDone = { message = "Перемещено: ${it.name}"; refresh++ }, onError = { message = it }) }
+                                pane.selected.clear()
+                            }
                         }
-                        ActionItem(Icons.Default.SelectAll, "Снять выбор", pane.selected != null) {
-                            pane.selected = null
+                        ActionItem(Icons.Default.SelectAll, if (pane.selected.isEmpty()) "Выбрать всё" else "Снять выбор", true) {
+                            if (pane.selected.isEmpty()) pane.items.forEach { pane.selected.add(it.file.absolutePath) } else pane.selected.clear()
                         }
                         ActionItem(Icons.Default.Home, "Хранилища", true) {
                             pane.path = roots().firstOrNull()?.absolutePath ?: initialPath
-                            pane.selected = null
+                            pane.selected.clear()
                         }
                     }
                 }
@@ -248,7 +249,7 @@ private fun MetaFilesNativeApp(
                             roots().forEachIndexed { index, root ->
                                 val total = root.totalSpace.coerceAtLeast(1L)
                                 val used = (total - root.freeSpace).coerceAtLeast(0L)
-                                Card(onClick = { pane.path = root.absolutePath; pane.selected = null }, modifier = Modifier.weight(1f).heightIn(min = 92.dp)) {
+                                Card(onClick = { pane.path = root.absolutePath; pane.selected.clear() }, modifier = Modifier.weight(1f).heightIn(min = 92.dp)) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(if (index == 0) Icons.Default.PhoneAndroid else Icons.Default.SdStorage, null,
@@ -270,7 +271,7 @@ private fun MetaFilesNativeApp(
                                 "DCIM" to Icons.Default.Photo, "Movies" to Icons.Default.VideoLibrary).forEach { (folder, icon) ->
                                 val target = File(initialPath, folder)
                                 if (target.isDirectory) {
-                                    FilledTonalButton(onClick = { pane.path = target.absolutePath; pane.selected = null }) {
+                                    FilledTonalButton(onClick = { pane.path = target.absolutePath; pane.selected.clear() }) {
                                         Icon(icon, null); Spacer(Modifier.width(5.dp)); Text(folder)
                                     }
                                 }
@@ -317,7 +318,7 @@ private fun MetaFilesNativeApp(
                     Divider()
                     Text("Хранилища", fontWeight = FontWeight.SemiBold)
                     roots().forEach { root ->
-                        TextButton(onClick = { pane.path = root.absolutePath; pane.selected = null; pending = null }) {
+                        TextButton(onClick = { pane.path = root.absolutePath; pane.selected.clear(); pending = null }) {
                             Icon(Icons.Default.Storage, null); Spacer(Modifier.width(8.dp)); Text(root.name.ifBlank { "Внутренняя память" })
                         }
                     }
