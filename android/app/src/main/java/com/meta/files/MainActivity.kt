@@ -10,6 +10,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.combinedClickable
@@ -116,6 +120,9 @@ private fun MetaFilesNativeApp(
     var nameInput by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var screen by remember { mutableStateOf("Главная") }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val operationHistory = remember { mutableStateListOf<String>() }
     var design by remember { mutableStateOf("Warm Material") }
     var shell by remember { mutableStateOf("Dual Pane") }
     val pane = if (active == 0) left else right
@@ -190,6 +197,35 @@ private fun MetaFilesNativeApp(
         else -> warmColors
     }
     MaterialTheme(colorScheme = metaColors) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
+                    DrawerBrand(design)
+                    Divider()
+                    listOf(
+                        "Главная" to Icons.Default.Home,
+                        "Файлы" to Icons.Default.Folder,
+                        "Очередь операций" to Icons.Default.Sync,
+                        "Избранное" to Icons.Default.Star,
+                        "Недавние" to Icons.Default.History,
+                        "Настройки" to Icons.Default.Settings
+                    ).forEach { (label, icon) ->
+                        NavigationDrawerItem(
+                            icon = { Icon(icon, null) },
+                            label = { Text(label) },
+                            selected = screen == label,
+                            onClick = {
+                                screen = label
+                                scope.launch { drawerState.close() }
+                                if (label == "Настройки") pending = "settings"
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        )
+                    }
+                }
+            }
+        ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar) },
@@ -200,6 +236,11 @@ private fun MetaFilesNativeApp(
                         titleContentColor = MaterialTheme.colorScheme.onSurface,
                         actionIconContentColor = MaterialTheme.colorScheme.onSurface
                     ),
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(Icons.Default.Menu, contentDescription = "Открыть навигацию")
+                        }
+                    },
                     title = {
                         if (searchOpen) {
                             OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it },
@@ -270,7 +311,13 @@ private fun MetaFilesNativeApp(
                 }
             }
         ) { padding ->
+            if (screen == "Очередь операций") {
+                OperationsScreen(operationHistory, Modifier.fillMaxSize().padding(padding))
+            } else {
             Column(Modifier.fillMaxSize().padding(padding)) {
+                if (screen == "Главная" && pane.path == initialPath) {
+                    ScenicHero(design, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+                }
                 if (!hasAccess()) {
                     Card(Modifier.fillMaxWidth().padding(12.dp), colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -336,6 +383,7 @@ private fun MetaFilesNativeApp(
                         }
                     }
                 }
+            }
             }
         }
         if (pending == "create" || pending == "rename") {
@@ -436,9 +484,79 @@ private fun MetaFilesNativeApp(
                     }
                 } }, confirmButton = { TextButton(onClick = { pending = null }) { Text("Готово") } })
         }
+        }
     }
 }
 
+@Composable
+private fun DrawerBrand(design: String) {
+    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("M", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+        Text("MetaFiles", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(design, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ScenicHero(design: String, modifier: Modifier = Modifier) {
+    val cyber = design == "Neon Cyber"
+    val skyTop = if (cyber) androidx.compose.ui.graphics.Color(0xFF17132D) else if (design == "Aqua Glass") androidx.compose.ui.graphics.Color(0xFFB9E7FA) else androidx.compose.ui.graphics.Color(0xFFDB9C72)
+    val skyBottom = if (cyber) androidx.compose.ui.graphics.Color(0xFF3A245B) else if (design == "Aqua Glass") androidx.compose.ui.graphics.Color(0xFFE9F8FF) else androidx.compose.ui.graphics.Color(0xFFFFD9A6)
+    Card(modifier.height(148.dp), shape = RoundedCornerShape(24.dp)) {
+        Box(Modifier.fillMaxSize()) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(Brush.verticalGradient(listOf(skyTop, skyBottom)))
+                drawCircle(if (cyber) androidx.compose.ui.graphics.Color(0xFFB96CFF) else androidx.compose.ui.graphics.Color(0xFFFFE6A3),
+                    radius = size.minDimension * 0.13f, center = Offset(size.width * 0.78f, size.height * 0.34f))
+                val back = Path().apply {
+                    moveTo(0f, size.height * 0.78f); lineTo(size.width * 0.22f, size.height * 0.28f)
+                    lineTo(size.width * 0.39f, size.height * 0.68f); lineTo(size.width * 0.58f, size.height * 0.2f)
+                    lineTo(size.width * 0.83f, size.height * 0.7f); lineTo(size.width, size.height * 0.42f)
+                    lineTo(size.width, size.height); lineTo(0f, size.height); close()
+                }
+                drawPath(back, if (cyber) androidx.compose.ui.graphics.Color(0xFF211A3B) else androidx.compose.ui.graphics.Color(0xFF536F7D))
+                val front = Path().apply {
+                    moveTo(0f, size.height * 0.88f); lineTo(size.width * 0.3f, size.height * 0.55f)
+                    lineTo(size.width * 0.52f, size.height * 0.82f); lineTo(size.width * 0.76f, size.height * 0.52f)
+                    lineTo(size.width, size.height * 0.83f); lineTo(size.width, size.height)
+                    lineTo(0f, size.height); close()
+                }
+                drawPath(front, if (design == "Aqua Glass") androidx.compose.ui.graphics.Color(0xFF5DA9B1) else androidx.compose.ui.graphics.Color(0xFF243E48))
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                Text("MetaFiles", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                Text("Твои файлы. Твоё пространство.", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OperationsScreen(history: List<String>, modifier: Modifier = Modifier) {
+    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Очередь операций", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("История файловых действий", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (history.isEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Sync, null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text("Пока нет операций", fontWeight = FontWeight.SemiBold)
+                    Text("Здесь будут отображаться выполненные копирования и перемещения.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(history.reversed()) { entry ->
+                    ListItem(
+                        leadingContent = { Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                        headlineContent = { Text(entry) },
+                        supportingContent = { Text("Завершено") }
+                    )
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
