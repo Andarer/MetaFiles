@@ -16,9 +16,10 @@ import kotlinx.coroutines.withContext
  * that exact tree before the ContentResolver is allowed to touch it.
  */
 class SafStorageProvider(
-    private val resolver: ContentResolver,
+    private val context: Context,
     private val treeUri: Uri
 ) : StorageProvider {
+    private val resolver: ContentResolver = context.contentResolver
     private val treeDocumentId: String = DocumentsContract.getTreeDocumentId(treeUri)
 
     override val id = ProviderId("saf:${treeUri.authority}:$treeDocumentId")
@@ -35,7 +36,7 @@ class SafStorageProvider(
         require(uri.scheme == "content" && uri.authority == treeUri.authority) {
             "Некорректный URI документа"
         }
-        require(DocumentsContract.isDocumentUri(null, uri)) { "URI не является документом SAF" }
+        require(DocumentsContract.isDocumentUri(context, uri)) { "URI не является документом SAF" }
         require(DocumentsContract.getTreeDocumentId(uri) == treeDocumentId) {
             "Документ находится вне выбранной папки"
         }
