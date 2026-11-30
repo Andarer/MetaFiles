@@ -125,6 +125,7 @@ function loadDevices(){
  }).join(""):"";
  document.querySelectorAll("[data-volume]").forEach(b=>b.onclick=()=>{systemRoot=b.dataset.volume;openSystemPath(systemRoot)});
 }
+window.loadDevices=loadDevices;
 function openSystemPath(path){
  let r=call("listStoragePath",path);
  if(!r.ok){notify(r.message||"Нет доступа к этой папке");return}
