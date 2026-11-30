@@ -389,7 +389,7 @@ private fun MetaFilesNativeApp(
                                 PaneTab("ЛЕВАЯ · ${left.selected.size}", active == 0, Modifier.weight(1f)) { active = 0 }
                                 PaneTab("ПРАВАЯ · ${right.selected.size}", active == 1, Modifier.weight(1f)) { active = 1 }
                             }
-                            PaneSurface(pane, if (active == 0) "ЛЕВАЯ" else "ПРАВАЯ", Modifier.weight(1f), true, {}, initialPath, shell, searchQuery), favorites.toSet(), ::toggleFavorite, ::markRecent
+                            PaneSurface(pane, if (active == 0) "ЛЕВАЯ" else "ПРАВАЯ", Modifier.weight(1f), true, {}, initialPath, shell, searchQuery, favorites.toSet(), ::toggleFavorite, ::markRecent)
                         }
                     }
                 }
