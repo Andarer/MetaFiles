@@ -110,6 +110,7 @@ private fun MetaFilesNativeApp(
     var refresh by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<String?>(null) }
+    var nameInput by remember { mutableStateOf("") }
     var appearance by remember { mutableStateOf("Светлая") }
     var shell by remember { mutableStateOf("Dual Pane") }
     val pane = if (active == 0) left else right
@@ -225,6 +226,15 @@ private fun MetaFilesNativeApp(
                             pane.path = roots().firstOrNull()?.absolutePath ?: initialPath
                             pane.selected.clear()
                         }
+                        ActionItem(Icons.Default.CreateNewFolder, "Новая папка", true) {
+                            nameInput = ""; pending = "create"
+                        }
+                        ActionItem(Icons.Default.Edit, "Переимен.", pane.selected.size == 1) {
+                            nameInput = File(pane.selected.first()).name; pending = "rename"
+                        }
+                        ActionItem(Icons.Default.Delete, "Удалить", pane.selected.isNotEmpty()) {
+                            pending = "delete"
+                        }
                     }
                 }
             }
@@ -296,6 +306,70 @@ private fun MetaFilesNativeApp(
                     }
                 }
             }
+        }
+        if (pending == "create" || pending == "rename") {
+            val creating = pending == "create"
+            AlertDialog(
+                onDismissRequest = { pending = null },
+                title = { Text(if (creating) "Создать папку" else "Переименовать") },
+                text = {
+                    OutlinedTextField(value = nameInput, onValueChange = { nameInput = it },
+                        singleLine = true, label = { Text("Название") })
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val name = nameInput.trim()
+                        val target = if (creating) File(pane.path, name) else File(pane.selected.first()).resolveSibling(name)
+                        if (name.isBlank() || name in listOf(".", "..") || name.contains(File.separator)) {
+                            message = "Недопустимое имя"
+                        } else scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    if (creating) {
+                                        check(!target.exists()) { "Папка уже существует" }
+                                        check(target.mkdir()) { "Не удалось создать папку" }
+                                    } else {
+                                        val source = File(pane.selected.first())
+                                        check(!target.exists()) { "Объект с таким именем уже существует" }
+                                        check(source.renameTo(target)) { "Не удалось переименовать объект" }
+                                    }
+                                }
+                            }
+                            result.onSuccess { message = if (creating) "Папка создана" else "Переименовано"; pane.selected.clear(); refresh++ }
+                                .onFailure { message = it.message ?: "Операция не выполнена" }
+                            pending = null
+                        }
+                    }) { Text("Сохранить") }
+                },
+                dismissButton = { TextButton(onClick = { pending = null }) { Text("Отмена") } }
+            )
+        }
+        if (pending == "delete") {
+            val count = pane.selected.size
+            AlertDialog(
+                onDismissRequest = { pending = null },
+                title = { Text("Удалить выбранное?") },
+                text = { Text("Будет удалено объектов: $count. Папки удаляются вместе с содержимым. Отменить операцию будет нельзя.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val targets = pane.selected.toList().map(::File)
+                        pending = null
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    targets.forEach { target ->
+                                        check(target.exists()) { "Объект уже отсутствует: ${target.name}" }
+                                        check(target.deleteRecursively()) { "Не удалось удалить: ${target.name}" }
+                                    }
+                                }
+                            }
+                            result.onSuccess { message = "Удалено объектов: $count"; pane.selected.clear(); refresh++ }
+                                .onFailure { message = it.message ?: "Удаление не выполнено" }
+                        }
+                    }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { pending = null }) { Text("Отмена") } }
+            )
         }
         if (pending == "settings") {
             AlertDialog(onDismissRequest = { pending = null }, title = { Text("Настройки интерфейса") },
