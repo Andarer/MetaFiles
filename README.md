@@ -76,3 +76,6 @@ MetaFiles — локальный файловый менеджер для Androi
 
 - [Расширенный Roadmap MetaFiles](docs/ROADMAP.md) — архитектура, этапы, критерии готовности, безопасность и тестирование.
 - [Master Implementation Prompt](docs/MASTER_IMPLEMENTATION_PROMPT.md) — единая инструкция для последовательной реализации Roadmap одним промптом.
+
+
+- [Implementation checklist](docs/CHECKLIST.md)
