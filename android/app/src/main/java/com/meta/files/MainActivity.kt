@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meta.files.storage.StorageTransferEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
@@ -104,6 +105,7 @@ private fun MetaFilesNativeApp(
     val pane = if (active == 0) left else right
     val other = if (active == 0) right else left
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(active, pane.path, refresh) {
         pane.loading = true
@@ -162,17 +164,17 @@ private fun MetaFilesNativeApp(
                         ActionItem(Icons.Default.ContentCopy, "Копировать", pane.selected != null) {
                             val source = File(pane.selected!!)
                             val destination = File(other.path)
-                            runTransfer(source, destination, false,
+                            scope.launch { runTransfer(source, destination, false,
                                 onDone = { message = "Скопировано: ${it.name}"; refresh++ },
-                                onError = { message = it })
+                                onError = { message = it }) }
                             pane.selected = null
                         }
                         ActionItem(Icons.Default.DriveFileMove, "Переместить", pane.selected != null) {
                             val source = File(pane.selected!!)
                             val destination = File(other.path)
-                            runTransfer(source, destination, true,
+                            scope.launch { runTransfer(source, destination, true,
                                 onDone = { message = "Перемещено: ${it.name}"; refresh++ },
-                                onError = { message = it })
+                                onError = { message = it }) }
                             pane.selected = null
                         }
                         ActionItem(Icons.Default.SelectAll, "Снять выбор", pane.selected != null) {
@@ -303,11 +305,11 @@ private fun EmptyState(title: String, detail: String) {
     }
 }
 
-private fun runTransfer(source: File, destination: File, move: Boolean, onDone: (File) -> Unit, onError: (String) -> Unit) {
-    // File work is moved off the UI thread by the Compose caller's coroutine scope in the next operation slice.
-    runCatching {
-        if (move) StorageTransferEngine.move(source, destination) else StorageTransferEngine.copy(source, destination)
-    }.onSuccess { onDone(it.destination) }.onFailure { onError(it.message ?: "Операция не выполнена") }
+private suspend fun runTransfer(source: File, destination: File, move: Boolean, onDone: (File) -> Unit, onError: (String) -> Unit) {
+    val result = withContext(Dispatchers.IO) {
+        runCatching { if (move) StorageTransferEngine.move(source, destination) else StorageTransferEngine.copy(source, destination) }
+    }
+    result.onSuccess { onDone(it.destination) }.onFailure { onError(it.message ?: "Операция не выполнена") }
 }
 
 private fun formatSize(bytes: Long): String = when {
