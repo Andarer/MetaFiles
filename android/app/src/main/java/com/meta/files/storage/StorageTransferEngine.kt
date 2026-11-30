@@ -32,19 +32,22 @@ object StorageTransferEngine {
         require(!target.exists()) { "В папке назначения уже есть элемент с таким именем" }
         require(target.parentFile == destinationDir) { "Недопустимое имя назначения" }
 
-        var copied = 0L
-        try {
-            copied = copyNode(source, target)
-            val expected = if (source.isFile) source.length() else copied
-            require(copied == expected) { "Проверка размера копии не пройдена" }
-            if (moveSource) {
-                require(source.deleteRecursively()) { "Копия создана, но исходник удалить не удалось; исходник сохранён частично" }
-            }
-            return Result(target, copied, moveSource)
+        val copied = try {
+            copyNode(source, target)
         } catch (error: Exception) {
             if (target.exists()) target.deleteRecursively()
             throw error
         }
+        val expected = if (source.isFile) source.length() else copied
+        require(copied == expected) {
+            if (target.exists()) target.deleteRecursively()
+            "Проверка размера копии не пройдена"
+        }
+        if (moveSource && !source.deleteRecursively()) {
+            // Keep the verified destination copy as a recovery copy if source deletion fails.
+            throw IllegalStateException("Копия создана, но исходник удалён не полностью. Обе версии сохранены для проверки.")
+        }
+        return Result(target, copied, moveSource)
     }
 
     private fun copyNode(source: File, target: File): Long {
