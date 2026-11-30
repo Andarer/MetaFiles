@@ -549,10 +549,28 @@ private fun CollectionScreen(title: String, paths: List<String>, onOpen: (String
 
 @Composable
 private fun DrawerBrand(design: String) {
-    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("M", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-        Text("MetaFiles", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(design, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(142.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.primaryContainer
+        ) {
+            Box(Modifier.fillMaxSize().background(
+                Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer))
+            ).padding(18.dp), contentAlignment = Alignment.BottomStart) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)) {
+                        Icon(Icons.Rounded.FolderSpecial, null, tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(10.dp).size(28.dp))
+                    }
+                    Text("MetaFiles", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                    Text("Файлы под контролем", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Text("ОБОЛОЧКА · $design", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 
@@ -685,8 +703,10 @@ private fun PaneSurface(
                     ) {
                         Column(Modifier.fillMaxSize().padding(11.dp), verticalArrangement = Arrangement.SpaceBetween) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Icon(if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null,
-                                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Icon(if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null,
+                                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(8.dp).size(24.dp))
+                                }
                                 if (chosen) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                             }
                             Column {
@@ -725,8 +745,10 @@ private fun PaneSurface(
                     ) {
                         Row(Modifier.padding(horizontal = 9.dp, vertical = if (shell == "Material Minimal") 5.dp else 9.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null,
-                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                Icon(if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null,
+                                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(8.dp).size(21.dp))
+                            }
                             Column(Modifier.weight(1f).padding(start = 9.dp)) {
                                 Text(item.name, maxLines = 1, fontWeight = FontWeight.Medium,
                                     style = if (shell == "Material Minimal") MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
@@ -755,10 +777,14 @@ private fun PaneTab(label: String, selected: Boolean, modifier: Modifier = Modif
 
 @Composable
 private fun ActionItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 5.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = label)
-            Text(label, fontSize = 10.sp, maxLines = 1)
+    TextButton(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 5.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Surface(shape = RoundedCornerShape(12.dp),
+                color = if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
+                Icon(icon, contentDescription = label, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(7.dp).size(19.dp))
+            }
+            Text(label, fontSize = 9.sp, maxLines = 1)
         }
     }
 }
