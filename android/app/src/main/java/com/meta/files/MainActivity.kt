@@ -133,20 +133,38 @@ private fun MetaFilesNativeApp(
         message?.let { snackbar.showSnackbar(it); message = null }
     }
 
-    MaterialTheme(colorScheme = lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF176B55),
-        secondary = androidx.compose.ui.graphics.Color(0xFF52665D),
-        surface = androidx.compose.ui.graphics.Color(0xFFF8FAF8),
-        background = androidx.compose.ui.graphics.Color(0xFFF3F6F3)
-    )) {
+    val metaColors = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFFB69CFF),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF21133F),
+        secondary = androidx.compose.ui.graphics.Color(0xFF55C7E8),
+        onSecondary = androidx.compose.ui.graphics.Color(0xFF06212B),
+        background = androidx.compose.ui.graphics.Color(0xFF080D18),
+        onBackground = androidx.compose.ui.graphics.Color(0xFFE8EAF2),
+        surface = androidx.compose.ui.graphics.Color(0xFF111827),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFE8EAF2),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF202A3B),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAAB4C5),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFF33265A),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFE7DEFF),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF173A4B),
+        onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFD4F3FF),
+        outline = androidx.compose.ui.graphics.Color(0xFF3A465B)
+    )
+    MaterialTheme(colorScheme = metaColors) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = androidx.compose.ui.graphics.Color(0xFF0D1422),
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        actionIconContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
                     title = {
                         Column {
                             Text("MetaFiles", fontWeight = FontWeight.Bold)
-                            Text("Файловый менеджер", style = MaterialTheme.typography.labelSmall,
+                            Text("Dual Pane · Профессиональный режим", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
@@ -164,8 +182,9 @@ private fun MetaFilesNativeApp(
                 )
             },
             bottomBar = {
-                Surface(tonalElevation = 3.dp) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+                Surface(color = androidx.compose.ui.graphics.Color(0xFF111827),
+                    tonalElevation = 5.dp, shadowElevation = 8.dp) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 5.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         ActionItem(Icons.Default.ContentCopy, "Копировать", pane.selected != null) {
                             val source = File(pane.selected!!)
@@ -207,9 +226,10 @@ private fun MetaFilesNativeApp(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaneTab("Панель 1", active == 0, Modifier.weight(1f)) { active = 0 }
-                    PaneTab("Панель 2", active == 1, Modifier.weight(1f)) { active = 1 }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaneTab("ЛЕВАЯ ПАНЕЛЬ", active == 0, Modifier.weight(1f)) { active = 0 }
+                    PaneTab("ПРАВАЯ ПАНЕЛЬ", active == 1, Modifier.weight(1f)) { active = 1 }
                 }
                 Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp), shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)) {
@@ -239,8 +259,12 @@ private fun MetaFilesNativeApp(
                         items(pane.items, key = { it.file.absolutePath }) { item ->
                             val chosen = pane.selected == item.file.absolutePath
                             Surface(
-                                color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(13.dp),
+                                color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(10.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp, if (chosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                ),
                                 modifier = Modifier.fillMaxWidth().combinedClickable(
                                     onClick = {
                                         if (pane.selected != null) pane.selected = if (chosen) null else item.file.absolutePath
@@ -261,7 +285,7 @@ private fun MetaFilesNativeApp(
                                 )
                             ) {
                                 Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                                         Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
                                             contentDescription = null, tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(11.dp).size(23.dp))
@@ -293,8 +317,10 @@ private fun MetaFilesNativeApp(
 
 @Composable
 private fun PaneTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, modifier = modifier, colors = ButtonDefaults.filledTonalButtonColors(
-        containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+    FilledTonalButton(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)) {
         Text(label)
     }
 }
