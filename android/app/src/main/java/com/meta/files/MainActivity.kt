@@ -1,6 +1,7 @@
 package com.meta.files
 
 import android.content.Intent
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -123,10 +124,15 @@ private fun MetaFilesNativeApp(
     var screen by remember { mutableStateOf("Главная") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val operationHistory = remember { mutableStateListOf<String>() }
+    val prefs = remember { context.getSharedPreferences("metafiles-ui", Context.MODE_PRIVATE) }
+    val favorites = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("favorites", emptySet()) ?: emptySet()) } }
+    val recent = remember { mutableStateListOf<String>().apply { addAll(prefs.getString("recent", "").orEmpty().split("\n").filter { it.isNotBlank() }) } }
     var design by remember { mutableStateOf("Warm Material") }
     var shell by remember { mutableStateOf("Dual Pane") }
     val pane = if (active == 0) left else right
     val other = if (active == 0) right else left
+    fun toggleFavorite(path: String) { if (favorites.contains(path)) favorites.remove(path) else favorites.add(path); prefs.edit().putStringSet("favorites", favorites.toSet()).apply() }
+    fun markRecent(path: String) { recent.remove(path); recent.add(0, path); while (recent.size > 30) recent.removeAt(recent.lastIndex); prefs.edit().putString("recent", recent.joinToString("\n")).apply() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
