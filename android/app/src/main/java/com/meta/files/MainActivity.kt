@@ -175,6 +175,22 @@ class MainActivity : Activity() {
                 JSONObject().put("ok", true).toString()
             } catch (e: Exception) { errorJson("OPEN_FAILED", e) }
         }
+        @JavascriptInterface
+        fun shareDocument(documentUri: String, mimeType: String): String {
+            return try {
+                val uri = Uri.parse(documentUri)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType.ifBlank { "*/*" }
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runOnUiThread {
+                    startActivity(Intent.createChooser(intent, "Поделиться файлом"))
+                }
+                JSONObject().put("ok", true).toString()
+            } catch (e: Exception) { errorJson("SHARE_FAILED", e) }
+        }
+
     }
 
     @Suppress("DEPRECATION")
