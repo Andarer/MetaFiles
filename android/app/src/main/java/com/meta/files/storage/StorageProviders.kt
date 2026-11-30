@@ -77,7 +77,8 @@ class SafStorageProvider(
                         val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
                         val flags = if (flagsCol >= 0 && !cursor.isNull(flagsCol)) cursor.getLong(flagsCol) else 0L
                         val read = true // A persisted tree grant is required to construct this provider.
-                        val write = flags and DocumentsContract.Document.FLAG_SUPPORTS_WRITE.toLong() != 0L
+                        val write = Build.VERSION.SDK_INT >= 24 &&
+                            flags and DocumentsContract.Document.FLAG_SUPPORTS_WRITE.toLong() != 0L
                         val caps = ProviderCapabilities(
                             canList = directory,
                             canRead = read && !directory,
