@@ -8,11 +8,13 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.meta.files'
+        // Preview builds install side-by-side with any earlier com.meta.files
+        // build. This avoids update failures caused by ephemeral CI debug keys.
+        applicationId 'com.meta.files.preview'
         minSdk 21
         targetSdk 30
-        versionCode 9
-        versionName '0.6.3'
+        versionCode 10
+        versionName '0.7.0-preview'
     }
 
     compileOptions {
