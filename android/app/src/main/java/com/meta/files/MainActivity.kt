@@ -318,6 +318,13 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            webView.post { webView.evaluateJavascript("if(window.page==='devices' || document.getElementById('devicesScreen')?.style.display==='block'){window.loadDevices && window.loadDevices()}", null) }
+        }
+    }
+
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         webView.evaluateJavascript(
