@@ -214,11 +214,11 @@ private fun MetaFilesNativeApp(
                     Divider()
                     listOf(
                         "Главная" to Icons.Rounded.Home,
-                        "Файлы" to Icons.Default.Folder,
-                        "Очередь операций" to Icons.Default.Sync,
-                        "Избранное" to Icons.Default.Star,
-                        "Недавние" to Icons.Default.History,
-                        "Настройки" to Icons.Default.Settings
+                        "Файлы" to Icons.Rounded.Folder,
+                        "Очередь операций" to Icons.Rounded.Sync,
+                        "Избранное" to Icons.Rounded.Star,
+                        "Недавние" to Icons.Rounded.History,
+                        "Настройки" to Icons.Rounded.Settings
                     ).forEach { (label, icon) ->
                         NavigationDrawerItem(
                             icon = { Icon(icon, null) },
@@ -247,7 +247,7 @@ private fun MetaFilesNativeApp(
                     ),
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Открыть навигацию")
+                            Icon(Icons.Rounded.Menu, contentDescription = "Открыть навигацию")
                         }
                     },
                     title = {
@@ -255,8 +255,8 @@ private fun MetaFilesNativeApp(
                             OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it },
                                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                                 placeholder = { Text("Поиск в текущей папке") },
-                                leadingIcon = { Icon(Icons.Default.Search, null) },
-                                trailingIcon = { IconButton(onClick = { searchQuery = ""; searchOpen = false }) { Icon(Icons.Default.Close, "Закрыть поиск") } })
+                                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                                trailingIcon = { IconButton(onClick = { searchQuery = ""; searchOpen = false }) { Icon(Icons.Rounded.Close, "Закрыть поиск") } })
                         } else Column {
                             Text("MetaFiles", fontWeight = FontWeight.Bold)
                             Text(when (shell) { "Visual Cards" -> "Карточный обзор"; "Material Minimal" -> "Минималистичный режим"; else -> "Двухпанельный режим" }, style = MaterialTheme.typography.labelSmall,
@@ -264,15 +264,15 @@ private fun MetaFilesNativeApp(
                         }
                     },
                     actions = {
-                        if (!searchOpen) IconButton(onClick = { searchOpen = true }) { Icon(Icons.Default.Search, contentDescription = "Поиск") }
+                        if (!searchOpen) IconButton(onClick = { searchOpen = true }) { Icon(Icons.Rounded.Search, contentDescription = "Поиск") }
                         IconButton(onClick = { active = 1 - active }) {
-                            Icon(Icons.Default.SwapHoriz, contentDescription = "Сменить панель")
+                            Icon(Icons.Rounded.SwapHoriz, contentDescription = "Сменить панель")
                         }
                         IconButton(onClick = { refresh++ }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Обновить")
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Обновить")
                         }
                         IconButton(onClick = { pending = "settings" }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Меню")
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "Меню")
                         }
                     }
                 )
@@ -282,7 +282,7 @@ private fun MetaFilesNativeApp(
                     tonalElevation = 5.dp, shadowElevation = 8.dp) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 5.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        ActionItem(Icons.Default.ContentCopy, "Копировать", pane.selected.isNotEmpty()) {
+                        ActionItem(Icons.Rounded.ContentCopy, "Копировать", pane.selected.isNotEmpty()) {
                             val sources = pane.selected.toList().map(::File)
                             val destination = File(other.path)
                             scope.launch {
@@ -291,7 +291,7 @@ private fun MetaFilesNativeApp(
                                 pane.selected.clear()
                             }
                         }
-                        ActionItem(Icons.Default.DriveFileMove, "Переместить", pane.selected.isNotEmpty()) {
+                        ActionItem(Icons.Rounded.DriveFileMove, "Переместить", pane.selected.isNotEmpty()) {
                             val sources = pane.selected.toList().map(::File)
                             val destination = File(other.path)
                             scope.launch {
@@ -300,20 +300,20 @@ private fun MetaFilesNativeApp(
                                 pane.selected.clear()
                             }
                         }
-                        ActionItem(Icons.Default.SelectAll, if (pane.selected.isEmpty()) "Выбрать всё" else "Снять выбор", true) {
+                        ActionItem(Icons.Rounded.SelectAll, if (pane.selected.isEmpty()) "Выбрать всё" else "Снять выбор", true) {
                             if (pane.selected.isEmpty()) pane.items.forEach { pane.selected.add(it.file.absolutePath) } else pane.selected.clear()
                         }
-                        ActionItem(Icons.Default.Home, "Хранилища", true) {
+                        ActionItem(Icons.Rounded.Home, "Хранилища", true) {
                             pane.path = roots().firstOrNull()?.absolutePath ?: initialPath
                             pane.selected.clear()
                         }
-                        ActionItem(Icons.Default.CreateNewFolder, "Новая папка", true) {
+                        ActionItem(Icons.Rounded.CreateNewFolder, "Новая папка", true) {
                             nameInput = ""; pending = "create"
                         }
-                        ActionItem(Icons.Default.Edit, "Переимен.", pane.selected.size == 1) {
+                        ActionItem(Icons.Rounded.Edit, "Переимен.", pane.selected.size == 1) {
                             nameInput = File(pane.selected.first()).name; pending = "rename"
                         }
-                        ActionItem(Icons.Default.Delete, "Удалить", pane.selected.isNotEmpty()) {
+                        ActionItem(Icons.Rounded.Delete, "Удалить", pane.selected.isNotEmpty()) {
                             pending = "delete"
                         }
                     }
@@ -353,7 +353,7 @@ private fun MetaFilesNativeApp(
                                 Card(onClick = { pane.path = root.absolutePath; pane.selected.clear() }, modifier = Modifier.weight(1f).heightIn(min = 92.dp)) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(if (index == 0) Icons.Default.PhoneAndroid else Icons.Default.SdStorage, null,
+                                            Icon(if (index == 0) Icons.Rounded.PhoneAndroid else Icons.Rounded.SdStorage, null,
                                                 tint = MaterialTheme.colorScheme.primary)
                                             Spacer(Modifier.width(7.dp))
                                             Text(if (index == 0) "Внутренняя память" else "SD-карта", fontWeight = FontWeight.SemiBold,
@@ -368,8 +368,8 @@ private fun MetaFilesNativeApp(
                         }
                         Text("Быстрый доступ", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Download" to Icons.Default.Download, "Documents" to Icons.Default.Description,
-                                "DCIM" to Icons.Default.Photo, "Movies" to Icons.Default.VideoLibrary).forEach { (folder, icon) ->
+                            listOf("Download" to Icons.Rounded.Download, "Documents" to Icons.Rounded.Description,
+                                "DCIM" to Icons.Rounded.Photo, "Movies" to Icons.Rounded.VideoLibrary).forEach { (folder, icon) ->
                                 val target = File(initialPath, folder)
                                 if (target.isDirectory) {
                                     FilledTonalButton(onClick = { pane.path = target.absolutePath; pane.selected.clear() }) {
@@ -495,7 +495,7 @@ private fun MetaFilesNativeApp(
                         val total = root.totalSpace
                         val used = total - root.freeSpace
                         TextButton(onClick = { pane.path = root.absolutePath; pane.selected.clear(); screen = "Файлы"; pending = null }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Storage, null)
+                            Icon(Icons.Rounded.Storage, null)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(label)
@@ -519,12 +519,12 @@ private fun CollectionScreen(title: String, paths: List<String>, onOpen: (String
                 val file = File(path)
                 Card(onClick = { onOpen(path) }, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (file.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(if (file.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                             Text(file.name.ifBlank { path }, maxLines = 1, fontWeight = FontWeight.Medium)
                             Text(path, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { onRemove(path) }) { Icon(Icons.Default.Close, contentDescription = "Убрать") }
+                        IconButton(onClick = { onRemove(path) }) { Icon(Icons.Rounded.Close, contentDescription = "Убрать") }
                     }
                 }
             }
@@ -583,7 +583,7 @@ private fun OperationsScreen(history: List<String>, modifier: Modifier = Modifie
         if (history.isEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Sync, null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Rounded.Sync, null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
                     Text("Пока нет операций", fontWeight = FontWeight.SemiBold)
                     Text("Здесь будут отображаться выполненные копирования и перемещения.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -592,7 +592,7 @@ private fun OperationsScreen(history: List<String>, modifier: Modifier = Modifie
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(history.reversed()) { entry ->
                     ListItem(
-                        leadingContent = { Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                        leadingContent = { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
                         headlineContent = { Text(entry) },
                         supportingContent = { Text("Завершено") }
                     )
@@ -626,8 +626,8 @@ private fun PaneSurface(
             Text(pane.selected.size.toString() + " выбрано", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onActivate) { Icon(Icons.Default.CenterFocusStrong, contentDescription = "Активировать панель") }
-            IconButton(onClick = { pane.path = initialPath; pane.selected.clear() }) { Icon(Icons.Default.Home, contentDescription = "Домой") }
+            IconButton(onClick = onActivate) { Icon(Icons.Rounded.CenterFocusStrong, contentDescription = "Активировать панель") }
+            IconButton(onClick = { pane.path = initialPath; pane.selected.clear() }) { Icon(Icons.Rounded.Home, contentDescription = "Домой") }
         }
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
@@ -670,9 +670,9 @@ private fun PaneSurface(
                     ) {
                         Column(Modifier.fillMaxSize().padding(11.dp), verticalArrangement = Arrangement.SpaceBetween) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null,
+                                Icon(if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null,
                                     tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
-                                if (chosen) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                                if (chosen) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                             }
                             Column {
                                 Text(item.name, maxLines = 1, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
@@ -710,7 +710,7 @@ private fun PaneSurface(
                     ) {
                         Row(Modifier.padding(horizontal = 9.dp, vertical = if (shell == "Material Minimal") 5.dp else 9.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null,
+                            Icon(if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null,
                                 tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
                             Column(Modifier.weight(1f).padding(start = 9.dp)) {
                                 Text(item.name, maxLines = 1, fontWeight = FontWeight.Medium,
@@ -718,8 +718,8 @@ private fun PaneSurface(
                                 Text(if (item.isDirectory) "Папка" else formatSize(item.file.length()),
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (chosen) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-                            else if (item.isDirectory) Icon(Icons.Default.ChevronRight, null)
+                            if (chosen) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                            else if (item.isDirectory) Icon(Icons.Rounded.ChevronRight, null)
                         }
                     }
                 }
@@ -752,7 +752,7 @@ private fun ActionItem(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 private fun EmptyState(title: String, detail: String) {
     Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(44.dp),
+            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(44.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
