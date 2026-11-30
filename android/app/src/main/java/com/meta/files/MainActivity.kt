@@ -116,7 +116,7 @@ private fun MetaFilesNativeApp(
     var nameInput by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var appearance by remember { mutableStateOf("Светлая") }
+    var design by remember { mutableStateOf("Warm Material") }
     var shell by remember { mutableStateOf("Dual Pane") }
     val pane = if (active == 0) left else right
     val other = if (active == 0) right else left
@@ -142,34 +142,53 @@ private fun MetaFilesNativeApp(
         message?.let { snackbar.showSnackbar(it); message = null }
     }
 
-    val lightColors = lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF087F5B),
+    val warmColors = lightColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFFE87916),
         onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-        secondary = androidx.compose.ui.graphics.Color(0xFF2A9D78),
-        onSecondary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-        background = androidx.compose.ui.graphics.Color(0xFFF4F6F5),
-        onBackground = androidx.compose.ui.graphics.Color(0xFF17221E),
-        surface = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-        onSurface = androidx.compose.ui.graphics.Color(0xFF17221E),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFE8EFEB),
-        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF65736C),
-        primaryContainer = androidx.compose.ui.graphics.Color(0xFFD8F1E5),
-        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF064B35),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFFDDF2EA),
-        onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFF174D3A),
-        outline = androidx.compose.ui.graphics.Color(0xFFD5DED9)
+        secondary = androidx.compose.ui.graphics.Color(0xFFB85C22),
+        background = androidx.compose.ui.graphics.Color(0xFFF3EDE4),
+        surface = androidx.compose.ui.graphics.Color(0xFFFFFBF5),
+        onSurface = androidx.compose.ui.graphics.Color(0xFF28231F),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFECE2D6),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF74685E),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFFFFE0C2),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF572500),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFFF4DCCB),
+        outline = androidx.compose.ui.graphics.Color(0xFFD8C9B9)
     )
-    val darkColors = darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFFB69CFF),
-        secondary = androidx.compose.ui.graphics.Color(0xFF55C7E8),
-        background = androidx.compose.ui.graphics.Color(0xFF080D18),
-        surface = androidx.compose.ui.graphics.Color(0xFF111827),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF202A3B),
-        primaryContainer = androidx.compose.ui.graphics.Color(0xFF33265A),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF173A4B),
-        outline = androidx.compose.ui.graphics.Color(0xFF3A465B)
+    val neonColors = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFFB56BFF),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF180B29),
+        secondary = androidx.compose.ui.graphics.Color(0xFF38DDF2),
+        background = androidx.compose.ui.graphics.Color(0xFF090B14),
+        surface = androidx.compose.ui.graphics.Color(0xFF141827),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFF0EEFA),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF252B40),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFB1B7CE),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFF3B245A),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFF1DFFF),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF153D4A),
+        outline = androidx.compose.ui.graphics.Color(0xFF46516B)
     )
-    val metaColors = if (appearance == "Тёмная") darkColors else lightColors
+    val aquaColors = lightColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF168BD4),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+        secondary = androidx.compose.ui.graphics.Color(0xFF20B9A6),
+        background = androidx.compose.ui.graphics.Color(0xFFEAF5FC),
+        surface = androidx.compose.ui.graphics.Color(0xFFF8FCFF),
+        onSurface = androidx.compose.ui.graphics.Color(0xFF142D40),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFDCEFFA),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF58758A),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFFD1EAFE),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF063B60),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFFD1F4EE),
+        outline = androidx.compose.ui.graphics.Color(0xFFC4DDEB)
+    )
+    val metaColors = when (design) {
+        "Neon Cyber" -> neonColors
+        "Aqua Glass" -> aquaColors
+        else -> warmColors
+    }
     MaterialTheme(colorScheme = metaColors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -209,7 +228,7 @@ private fun MetaFilesNativeApp(
                 )
             },
             bottomBar = {
-                Surface(color = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+                Surface(color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 5.dp, shadowElevation = 8.dp) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 5.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -394,11 +413,18 @@ private fun MetaFilesNativeApp(
                         }
                     }
                     Divider()
-                    Text("Тема", fontWeight = FontWeight.SemiBold)
-                    listOf("Светлая", "Тёмная").forEach { option ->
+                    Text("Визуальный стиль", fontWeight = FontWeight.SemiBold)
+                    listOf("Warm Material", "Neon Cyber", "Aqua Glass").forEach { option ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = appearance == option, onClick = { appearance = option })
-                            Text(option, modifier = Modifier.padding(start = 6.dp))
+                            RadioButton(selected = design == option, onClick = { design = option })
+                            Column(Modifier.padding(start = 6.dp)) {
+                                Text(option, fontWeight = FontWeight.Medium)
+                                Text(when (option) {
+                                    "Warm Material" -> "Кремовый фон и оранжевые акценты"
+                                    "Neon Cyber" -> "Тёмная графитовая тема, фиолетовый и циан"
+                                    else -> "Голубое стекло, бирюза и мягкие панели"
+                                }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                     Divider()
