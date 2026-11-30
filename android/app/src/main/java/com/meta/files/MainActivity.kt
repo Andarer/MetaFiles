@@ -17,7 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import android.webkit.MimeTypeMap
+import android.content.ActivityNotFoundException
+import android.widget.Toast
 import com.meta.files.storage.StorageTransferEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -96,6 +101,7 @@ private fun MetaFilesNativeApp(
     requestAccess: () -> Unit,
     roots: () -> List<File>
 ) {
+    val context = LocalContext.current
     val left = remember { BrowserPane(initialPath) }
     val right = remember { BrowserPane(initialPath) }
     var active by remember { mutableIntStateOf(0) }
@@ -239,14 +245,24 @@ private fun MetaFilesNativeApp(
                                     onClick = {
                                         if (pane.selected != null) pane.selected = if (chosen) null else item.file.absolutePath
                                         else if (item.isDirectory) pane.path = item.file.absolutePath
-                                        else message = "Выбран файл: ${item.name}"
+                                        else {
+                                            runCatching {
+                                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", item.file)
+                                                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(item.file.extension.lowercase()) ?: "*/*"
+                                                val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                                context.startActivity(intent)
+                                            }.onFailure {
+                                                if (it is ActivityNotFoundException) Toast.makeText(context, "Нет приложения для открытия этого файла", Toast.LENGTH_SHORT).show()
+                                                else Toast.makeText(context, it.message ?: "Не удалось открыть файл", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
                                     },
                                     onLongClick = { pane.selected = if (chosen) null else item.file.absolutePath }
                                 )
                             ) {
                                 Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                        Icon(if (item.isDirectory) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
+                                        Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
                                             contentDescription = null, tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(11.dp).size(23.dp))
                                     }
