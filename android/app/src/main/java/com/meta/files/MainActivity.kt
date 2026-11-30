@@ -110,6 +110,7 @@ private fun MetaFilesNativeApp(
     var refresh by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<String?>(null) }
+    var appearance by remember { mutableStateOf("Светлая") }
     val pane = if (active == 0) left else right
     val other = if (active == 0) right else left
     val snackbar = remember { SnackbarHostState() }
@@ -135,7 +136,7 @@ private fun MetaFilesNativeApp(
         message?.let { snackbar.showSnackbar(it); message = null }
     }
 
-    val metaColors = lightColorScheme(
+    val lightColors = lightColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFF087F5B),
         onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
         secondary = androidx.compose.ui.graphics.Color(0xFF2A9D78),
@@ -152,6 +153,17 @@ private fun MetaFilesNativeApp(
         onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFF174D3A),
         outline = androidx.compose.ui.graphics.Color(0xFFD5DED9)
     )
+    val darkColors = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFFB69CFF),
+        secondary = androidx.compose.ui.graphics.Color(0xFF55C7E8),
+        background = androidx.compose.ui.graphics.Color(0xFF080D18),
+        surface = androidx.compose.ui.graphics.Color(0xFF111827),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF202A3B),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFF33265A),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF173A4B),
+        outline = androidx.compose.ui.graphics.Color(0xFF3A465B)
+    )
+    val metaColors = if (appearance == "Тёмная") darkColors else lightColors
     MaterialTheme(colorScheme = metaColors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -177,7 +189,7 @@ private fun MetaFilesNativeApp(
                         IconButton(onClick = { refresh++ }) {
                             Icon(Icons.Default.Refresh, contentDescription = "Обновить")
                         }
-                        IconButton(onClick = { pending = "storage" }) {
+                        IconButton(onClick = { pending = "settings" }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "Меню")
                         }
                     }
@@ -343,13 +355,24 @@ private fun MetaFilesNativeApp(
                 }
             }
         }
-        if (pending == "storage") {
-            AlertDialog(onDismissRequest = { pending = null }, title = { Text("Хранилища") },
-                text = { Column { roots().forEach { root ->
-                    TextButton(onClick = { pane.path = root.absolutePath; pane.selected = null; pending = null }) {
-                        Icon(Icons.Default.Storage, null); Spacer(Modifier.width(8.dp)); Text(root.name.ifBlank { "Внутренняя память" })
+        if (pending == "settings") {
+            AlertDialog(onDismissRequest = { pending = null }, title = { Text("Настройки интерфейса") },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Оболочка", fontWeight = FontWeight.SemiBold)
+                    listOf("Светлая", "Тёмная").forEach { option ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = appearance == option, onClick = { appearance = option })
+                            Text(option, modifier = Modifier.padding(start = 6.dp))
+                        }
                     }
-                } } }, confirmButton = { TextButton(onClick = { pending = null }) { Text("Закрыть") } })
+                    Divider()
+                    Text("Хранилища", fontWeight = FontWeight.SemiBold)
+                    roots().forEach { root ->
+                        TextButton(onClick = { pane.path = root.absolutePath; pane.selected = null; pending = null }) {
+                            Icon(Icons.Default.Storage, null); Spacer(Modifier.width(8.dp)); Text(root.name.ifBlank { "Внутренняя память" })
+                        }
+                    }
+                } }, confirmButton = { TextButton(onClick = { pending = null }) { Text("Готово") } })
         }
     }
 }
